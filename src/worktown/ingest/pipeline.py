@@ -73,6 +73,9 @@ def run_ingest(cfg: ClientConfig, store: SqliteStore | None = None, embedder=Non
     embedder = embedder or get_embedder()
     yield {"stage": "model", "embedder": embedder.name, "dim": embedder.dim}
 
+    from ..review import apply_overrides, load_overrides
+
+    overrides = load_overrides(cfg)  # reviewer edits/exclusions (review.py), by chunk hash
     present: set[str] = set()
     warnings: list[str] = []
     known_chunks = {s["source"]: s["chunks"] for s in store.sources(tenant)}
@@ -109,6 +112,9 @@ def run_ingest(cfg: ClientConfig, store: SqliteStore | None = None, embedder=Non
 
         chunks = chunk_document(doc, tenant, cfg.retrieval.chunk_size, cfg.retrieval.chunk_overlap,
                                 company=cfg.identity.company_name, kind=kind)
+        chunks, applied = apply_overrides(chunks, overrides)
+        if applied:
+            yield {"stage": "overrides", "source": doc.source, "applied": len(applied)}
         yield {"stage": "chunk", "source": doc.source, "chunks": len(chunks), "doc_type": kind,
                "samples": [c.text[:160] for c in chunks[:3]]}
 

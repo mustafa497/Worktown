@@ -140,6 +140,34 @@ class SqliteStore:
             self.conn.execute("DELETE FROM sources WHERE tenant_id=? AND source=?", (tenant_id, source))
         self._cache.pop(tenant_id, None)
 
+    def delete_chunk(self, tenant_id: str, content_hash: str) -> None:
+        with self._lock, self.conn:
+            self.conn.execute("DELETE FROM chunks WHERE tenant_id=? AND content_hash=?", (tenant_id, content_hash))
+        self._cache.pop(tenant_id, None)
+
+    def replace_chunk(self, tenant_id: str, chunk: Chunk, vector: np.ndarray) -> None:
+        """New text and vector for one chunk, same hash (review edits: nothing else re-embeds)."""
+        with self._lock:
+            self.delete_chunk(tenant_id, chunk.content_hash)
+            self.upsert(tenant_id, [chunk], np.asarray([vector], dtype=np.float32))
+
+    def invalidate_source(self, tenant_id: str, source: str) -> None:
+        """Make the next ingest re-chunk this source even if its text did not change."""
+        with self._lock, self.conn:
+            self.conn.execute("UPDATE sources SET doc_hash='' WHERE tenant_id=? AND source=?", (tenant_id, source))
+
+    def chunks(self, tenant_id: str, source: str | None = None) -> list[Chunk]:
+        q, args = "SELECT * FROM chunks WHERE tenant_id=?", [tenant_id]
+        if source:
+            q, args = q + " AND source=?", [*args, source]
+        rows = self.conn.execute(q + " ORDER BY source, ordinal", args).fetchall()
+        return [self._row_to_chunk(r) for r in rows]
+
+    def chunk_by_hash(self, tenant_id: str, content_hash: str) -> Chunk | None:
+        r = self.conn.execute("SELECT * FROM chunks WHERE tenant_id=? AND content_hash=?",
+                              (tenant_id, content_hash)).fetchone()
+        return self._row_to_chunk(r) if r else None
+
     def record_source(self, tenant_id: str, source: str, kind: str, doc_hash: str, n: int) -> None:
         with self._lock, self.conn:
             self.conn.execute(

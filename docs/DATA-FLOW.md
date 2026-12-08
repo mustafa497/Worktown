@@ -105,15 +105,17 @@ flowchart TD
     JSONS -->|"docs/web/json-&lt;name&gt;.md"| WEB
     DOCS --> RUN
     WEB --> RUN
-    RUN --> LOAD["loaders.load_path<br/>pdf, docx, csv, md, txt, html to text"]
+    RUN --> LOAD["loaders.load_path<br/>pdf, docx, csv, md, txt, html to text<br/>tables: one line per row, headers repeated<br/>PDF: Docling, else pdfplumber, else pypdf<br/>(cached by content hash)"]
     LOAD -->|"unreadable, e.g. scanned PDF"| ERR["event: error"]
     LOAD --> DUP{"same text as<br/>another doc?"}
     DUP -->|yes| SKIPD["event: skip (duplicate)"]
-    DUP -->|no| HASH{"hash(text + chunker version<br/>+ size + overlap + embedder<br/>+ company name) ==<br/>store.source_hash?"}
+    DUP -->|no| TYPE["chunker.doc_type<br/>ingest.doc_types globs, else shape:<br/>faq / table / list / text"]
+    TYPE --> HASH{"hash(text + chunker version<br/>+ doc type + size + overlap<br/>+ embedder + company name) ==<br/>store.source_hash?"}
     HASH -->|"unchanged"| SKIPU["event: skip (unchanged)<br/>keeps existing chunks"]
     HASH -->|"new or changed"| DEL["store.delete_source<br/>old chunks out"]
-    DEL --> CHUNK["chunker.chunk_document<br/>heading-aware; first line = heading path<br/>(title > section > subsection; company named<br/>if the title lacks it); a heading with no text is<br/>a parent (in its children's path) or an item<br/>listed under its own parent;<br/>web pages: sections under 60 chars merged<br/>within their topic; 900 chars, 150 overlap"]
-    CHUNK --> EMBED["embedder.embed<br/>model reads 128 tokens: long chunks embedded<br/>as ~320-char windows (heading line in each),<br/>averaged; normalised float32"]
+    DEL --> CHUNK["chunker.chunk_document<br/>heading-aware; first line = heading path<br/>(title > section > subsection; company named<br/>if the title lacks it); a heading with no text is<br/>a parent (in its children's path) or an item<br/>listed under its own parent;<br/>web pages: sections under 60 chars merged<br/>within their topic; 900 chars, 150 overlap<br/>faq: one Q+A per chunk; table: rows (max 5<br/>short rows, one table); list: one item"]
+    CHUNK --> OVR["review.apply_overrides<br/>chunk_overrides.yaml by content hash:<br/>exclude or replace body"]
+    OVR --> EMBED["embedder.embed<br/>model reads 128 tokens: long chunks embedded<br/>as ~320-char windows (heading line in each),<br/>averaged; normalised float32"]
     EMBED --> UPS["store.upsert<br/>chunks row + vector BLOB<br/>trigger fills chunks_fts"]
     UPS --> REC["store.record_source<br/>index key, chunk count"]
     RUN --> GONE["files deleted from docs/<br/>event: remove, chunks dropped"]
@@ -128,7 +130,8 @@ SSE events, in order, drive the build animation (`web/components/BuildAnimation.
 | `start` | file count | documents lane appears |
 | `model` | embedder name, dimension | model badge |
 | `load` / `error` / `skip` | source, kind, chars or reason (and chunk count for unchanged) | doc card turns active, red or grey |
-| `chunk` | chunk count per source | chunk tiles split off |
+| `chunk` | chunk count and doc type per source | chunk tiles split off |
+| `overrides` | reviewer overrides applied to a source | (not animated yet) |
 | `embed` | progress `done / total` | embedded bar fills |
 | `index` | chunks added | tiles drop into the index |
 | `remove` | deleted source | card leaves |

@@ -134,6 +134,43 @@ def _start_of_day_utc() -> float:
     return now.replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
 
 
+def answer_gate(cfg: ClientConfig, query: str, hits: list[Hit], cached, language: str,
+                about_us: str | None) -> dict:
+    """Should the model be asked at all? Used by run_turn and by the chunk review screen
+    (review.debug_search), so the screen shows the decision the bot would really make."""
+    top = max((h.vector_score for h in hits), default=0.0)
+    # CAG docs are always in the model's context, so a meaningful word shared with a pinned
+    # doc is enough evidence to let the model try (it can still refuse; grounding still
+    # applies). Stopwords never count: "what is the capital of France" must stay below the floor.
+    pinned_hit = bool(content_terms(query) & cached.terms)
+    # Similarity is a weak signal (the right page often scores 0.45-0.55), so a near miss is
+    # not a reason to skip the model: within NEAR_MISS of the floor the model sees the sources
+    # and decides (it can still refuse, and the grounding check still blocks invented numbers).
+    # Only clearly unrelated questions are handed off without a model call.
+    floor = cfg.handoff.min_retrieval_score
+    near_miss = top >= max(floor - NEAR_MISS, HARD_FLOOR)
+    similarity_ok = top >= floor or pinned_hit or near_miss
+    # Reranker relevance (0..1) is a far cleaner signal than embedding similarity, but the model
+    # is English-only, so it decides confidence for English questions only (see rerank.py).
+    rel = max((h.rerank_score for h in hits if h.rerank_score is not None), default=None)
+    # Two or more meaningful words shared with a pinned doc (always in the model's context): let
+    # the model decide even when the reranker sees nothing. The reranker misses paraphrases:
+    # "Who should I email about a business partnership?" scored 0.0000 against a pinned contact
+    # page that lists "For Business Development email at bd@..." (raffan-jiuce golden set).
+    # One shared word is not enough ("help" is on most pages). The model can still refuse, and
+    # the grounding check still applies.
+    pinned_strong = len(content_terms(query) & cached.terms) >= 2
+    if rel is not None and language == "english":
+        if about_us:
+            confident = rel >= RERANK_ABOUT_US or pinned_strong
+        else:
+            confident = rel >= RERANK_SURE or (rel >= RERANK_NONE and similarity_ok) or pinned_strong
+    else:
+        confident = similarity_ok
+    return {"confident": confident, "top": top, "rerank": rel, "similarity_ok": similarity_ok,
+            "pinned_strong": pinned_strong, "about_us": bool(about_us)}
+
+
 def run_turn(cfg: ClientConfig, question: str, *, user_ref: str = "local", channel: str = "test",
              store: SqliteStore | None = None, llm=None, embedder=None,
              record: bool = True) -> TurnResult:
@@ -191,35 +228,8 @@ def run_turn(cfg: ClientConfig, question: str, *, user_ref: str = "local", chann
     # "where are you located?" is about the business: searched with its name (see business_query).
     about_us = business_query(query, cfg.identity.company_name)
     hits = retrieve(cfg, query, store=store, embedder=embedder, named_query=about_us)
-    top = max((h.vector_score for h in hits), default=0.0)
-    # CAG docs are always in the model's context, so a meaningful word shared with a pinned
-    # doc is enough evidence to let the model try (it can still refuse; grounding still
-    # applies). Stopwords never count: "what is the capital of France" must stay below the floor.
-    pinned_hit = bool(content_terms(query) & cached.terms)
-    # Similarity is a weak signal (the right page often scores 0.45-0.55), so a near miss is
-    # not a reason to skip the model: within NEAR_MISS of the floor the model sees the sources
-    # and decides (it can still refuse, and the grounding check still blocks invented numbers).
-    # Only clearly unrelated questions are handed off without a model call.
-    floor = cfg.handoff.min_retrieval_score
-    near_miss = top >= max(floor - NEAR_MISS, HARD_FLOOR)
-    similarity_ok = top >= floor or pinned_hit or near_miss
-    # Reranker relevance (0..1) is a far cleaner signal than embedding similarity, but the model
-    # is English-only, so it decides confidence for English questions only (see rerank.py).
-    rel = max((h.rerank_score for h in hits if h.rerank_score is not None), default=None)
-    # Two or more meaningful words shared with a pinned doc (always in the model's context): let
-    # the model decide even when the reranker sees nothing. The reranker misses paraphrases:
-    # "Who should I email about a business partnership?" scored 0.0000 against a pinned contact
-    # page that lists "For Business Development email at bd@..." (raffan-jiuce golden set).
-    # One shared word is not enough ("help" is on most pages). The model can still refuse, and
-    # the grounding check still applies.
-    pinned_strong = len(content_terms(query) & cached.terms) >= 2
-    if rel is not None and language == "english":
-        if about_us:
-            confident = rel >= RERANK_ABOUT_US or pinned_strong
-        else:
-            confident = rel >= RERANK_SURE or (rel >= RERANK_NONE and similarity_ok) or pinned_strong
-    else:
-        confident = similarity_ok
+    gate = answer_gate(cfg, query, hits, cached, language, about_us)
+    top, rel, confident = gate["top"], gate["rerank"], gate["confident"]
     # Live data (showtimes, stock) fetched now for questions that ask for it: it is evidence
     # in its own right, so it lets the model answer even when the knowledge base has nothing.
     live = live_block(cfg, question) if cfg.live_sources else ""

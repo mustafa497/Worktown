@@ -43,6 +43,24 @@ clients/<id>/
      those answers (see CAG below) before lowering `min_retrieval_score`.
 7. **Connect WhatsApp.** See below.
 
+## Reviewing chunks before going live
+
+After a Build, open the chunk review (`GET /api/clients/<id>/chunks`, flagged sources first)
+and look at flagged chunks: duplicates, very short chunks, headings with no text, chunks whose
+first line lacks the company name, placeholder text, table rows without column names.
+Try real questions with the test search (`POST /api/clients/<id>/chunks/search`): it shows the
+12 candidates, their scores, and whether the bot would answer or hand off.
+Fix a bad chunk by editing or excluding it (`PUT /api/clients/<id>/chunks/<hash>`); the change is
+saved in `clients/<id>/chunk_overrides.yaml` and kept on every rebuild. If a document's type
+is detected wrongly, force it in `client.yaml`:
+
+```yaml
+ingest:
+  pdf_parser: layout          # or plain
+  doc_types:
+    "*price-list*": table     # faq | table | list | text
+```
+
 ## CAG + RAG: what to pin
 
 The few documents customers ask about most (usually the FAQ and the price list) are

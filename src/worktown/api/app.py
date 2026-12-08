@@ -262,6 +262,60 @@ def cag_status(client_id: str) -> dict:
             "warnings": ck.warnings, "suggestions": suggest_pins(get_store(), client_id)}
 
 
+# ---------------------------------------------------------------- chunk review
+class ChunkSearchIn(BaseModel):
+    question: str
+
+
+class ChunkOverrideIn(BaseModel):
+    action: str  # "edit" | "exclude"
+    text: str = ""
+    note: str = ""
+
+
+@app.get("/api/clients/{client_id}/chunks", dependencies=[Depends(admin)])
+def chunks(client_id: str, source: str | None = None, flagged: bool = False) -> dict:
+    """Every chunk by source (flagged sources first), with flags and overrides (review.py)."""
+    from ..review import list_chunks
+
+    return list_chunks(_cfg(client_id), get_store(), source=source, flagged_only=flagged)
+
+
+@app.post("/api/clients/{client_id}/chunks/search", dependencies=[Depends(admin)])
+def chunks_search(client_id: str, body: ChunkSearchIn) -> dict:
+    """The real retrieval path for one question: 12 candidates, RRF and reranker scores, and
+    whether the answer gate would answer or hand off. No model call."""
+    from ..review import debug_search
+
+    if not body.question.strip():
+        raise HTTPException(422, "question is empty")
+    return debug_search(_cfg(client_id), body.question, store=get_store())
+
+
+@app.put("/api/clients/{client_id}/chunks/{content_hash}", dependencies=[Depends(admin)])
+def chunk_override(client_id: str, content_hash: str, body: ChunkOverrideIn) -> dict:
+    from ..embed import get_embedder
+    from ..review import set_override
+
+    try:
+        return set_override(_cfg(client_id), get_store(), get_embedder(), content_hash, body.action,
+                            body.text, body.note)
+    except KeyError as e:
+        raise HTTPException(404, f"no chunk {content_hash}") from e
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+
+
+@app.delete("/api/clients/{client_id}/chunks/{content_hash}/override", dependencies=[Depends(admin)])
+def chunk_override_remove(client_id: str, content_hash: str) -> dict:
+    """Forget an override; the original chunk returns on the next Build."""
+    from ..review import remove_override
+
+    if not remove_override(_cfg(client_id), get_store(), content_hash):
+        raise HTTPException(404, f"no override for {content_hash}")
+    return {"removed": content_hash, "rebuild_needed": True}
+
+
 # ---------------------------------------------------------------- 04 smart bot
 class ChatIn(BaseModel):
     message: str

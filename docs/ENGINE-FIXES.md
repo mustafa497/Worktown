@@ -28,6 +28,9 @@ How the engine works today: [DATA-FLOW.md](DATA-FLOW.md).
 | 13 | Chunks started mid-sentence | Overlap uses whole sentences | `chunker.py: _overlap_tail` |
 | 14 | An empty live list caused a handoff | "Nothing is listed right now" | `live.py` |
 | 15 | Greeting said "I'm Assistant", thanks got "Hi!", handoff said "our support line" | Fixed replies | `harness.py`, `prompts.py`, `guardrails.py` |
+| 16 | PDF, HTML, DOCX and markdown tables lost which value belongs to which column | One line per row with the headers repeated; layout-aware PDF parsing | `loaders.py: table_lines, _pdf` |
+| 17 | FAQs, price lists and item lists were chunked like prose | A chunker per document type (faq, table, list, text) | `chunker.py: doc_type, chunk_document` |
+| 18 | Bad chunks were found only when a customer got a wrong answer | Chunk review: flags, test search, edits and exclusions that survive rebuilds | `review.py`, `api/app.py` |
 
 ---
 
@@ -208,6 +211,71 @@ that fails still falls back to the knowledge base.
 
 ---
 
+## RAGFlow ideas (December 2026)
+
+Three ideas taken from the open-source RAGFlow engine. Every number below is from the offline
+setup (hash embedder, no reranker), because the build machine could not download the models;
+**re-run the golden evals with the real embedder and reranker before deploying.**
+
+### 16. Tables lost their structure
+**Problem.** A table read as text loses its columns: "Weekend 3 months 5,000" does not say which
+number is the fee. PDF tables were plain text (a known limit), HTML rows were "a | b | c" with no
+headers, DOCX the same, and markdown pipe tables were indexed with their `|---|` lines.
+
+**Fix.** Every table, in any format, becomes one line per row naming its columns:
+"Plan: Weekend; Duration: 3 months; Fee: PKR 5,000" (the same "; " format CSV rows already
+used). PDFs are read by layout: Docling when installed (`uv sync --extra layout`; ML models,
+best on scanned or complex PDFs), otherwise pdfplumber (ruling lines and alignment, no model),
+otherwise plain pypdf text. A parser that fails falls through to the next; a document is never
+dropped. Parsed PDFs are cached by content hash (`data/parse-cache/`). Client flag:
+`ingest.pdf_parser: layout | plain`. HTML tables with nested headings or tables are layout
+tables and keep the old behaviour.
+
+**Result.** A 3-column PDF fixture comes out as 2 row lines with all 3 headers (test). The
+workhall-faq pipe table now reads "Space: Shared space; Monthly membership: PKR 20,000 / month;
+Hourly rate: PKR 400 / hour". Offline retrieval evals unchanged on all 5 clients (none of
+their docs are PDFs).
+
+### 17. One chunker for every kind of document
+**Problem.** A short FAQ answer on a web page was merged into its neighbour (web sections under
+60 chars merge), and a price list was packed like prose, so one chunk held a dozen rows.
+
+**Fix.** Each document gets a type: a client's `ingest.doc_types` globs win; otherwise its shape
+decides (at least 3 question headings and half of all headings: `faq`; 60% table rows:
+`table`; CSV: `table`; 70% of sections made of "- Field: value" lines: `list`; else `text`).
+- `faq`: one question and answer per chunk, never merged; a long answer is split and every part
+  starts with the question (it is the heading, so it is in each part's first line).
+- `table`: one row per chunk; rows up to 120 chars grouped, at most 5, never across two tables.
+- `list` (coaches, products, events from JSON APIs): one item per chunk with all its fields.
+- `text`: the chunker as before.
+The type is stored on each chunk (`chunks.doc_type`; old databases migrate on open) and is part
+of the index key, so changing a doc's type re-chunks only that doc.
+
+**Result.** Detection is deliberately conservative: liberty-books 40 text; karpov 14 text +
+1 list (coaches); better-call-bot 25 text; demo and acmefoods 1 faq each; cinepax 3 list +
+1 faq. Chunk counts unchanged (Liberty 586).
+
+### 18. Chunk review
+**Problem.** "Students listed as coaches" was found by asking the bot. RAGFlow lets people see
+and fix chunks before they go live.
+
+**Fix (backend; the `web/` builder is a separate repo and needs a Chunks tab on top).**
+- `GET /api/clients/{id}/chunks`: chunks by source (flagged sources first) with heading path,
+  doc type, characters, embedding windows, text, flags and override.
+- Flags: duplicate (the fix 8 rule), under 80 chars, heading only, first line without the
+  company, placeholder text, table row without its headers.
+- `POST /api/clients/{id}/chunks/search`: the real retrieval path for one question (follow-up
+  and company-name queries, hybrid RRF, dedupe, rerank) with the 12 candidates, RRF, similarity
+  and reranker scores, which ones reach the model, and whether the answer gate answers or hands
+  off (`harness.answer_gate`, now shared with `run_turn`). No model call.
+- `PUT /api/clients/{id}/chunks/{hash}` (`edit` | `exclude`): applied at once, re-embedding only
+  that chunk; recorded in `clients/<id>/chunk_overrides.yaml` by content hash and re-applied on
+  every rebuild. An override whose hash the current docs no longer produce is reported as
+  stale and not applied. `DELETE .../override` forgets it; the next Build restores the chunk.
+
+**Result.** 8 offline tests: every flag rule, overrides surviving a rebuild, excluded chunks
+never retrieved, stale overrides reported, debug search matching the harness decision.
+
 ## Results
 
 | Golden eval | hit@k | refusals | key facts | faithfulness |
@@ -217,16 +285,19 @@ that fails still falls back to the knowledge base.
 | karpov-chess-club (16 cases, new) | 0.89 | 1.00 | 1.00 | 0.99 |
 
 The two retrieval misses ("WhatsApp number", "timings") are still answered correctly from pinned
-pages. 97 offline tests cover the fixes (`uv run pytest`).
+pages. 132 offline tests cover the fixes (`uv run pytest`).
 
 ## Known limits
 - **Grid layouts come out scrambled.** For example, Karpov's program timeline (months and rating
   ranges side by side) loses its order as text. Add such content as an uploaded document.
-- **PDF tables** are extracted as plain text, without table structure.
+- **PDF tables** keep their structure with pdfplumber or Docling; a scanned PDF needs Docling
+  (`uv sync --extra layout`), which downloads its models on first use.
+- **Table position in PDFs (pdfplumber):** a page's tables follow its text rather than sitting
+  where they were on the page. Docling keeps reading order.
 - **The reranker is English-only.** Urdu and Roman Urdu use the similarity rule.
 - **Off-topic "you" questions** ("can you help with my homework?") cost one model call
   (~$0.0015) before the polite handoff.
 
 ## After deploying
-Chunks and vectors changed (chunker version 5, windowed embedder). Rebuild every client after a
+Chunks changed again (chunker version 6: row-labelled tables, per-type chunking). Rebuild every client after a
 deploy: click **Build**, run `wt ingest <id>`, or set `WORKTOWN_RESEED=1` once.

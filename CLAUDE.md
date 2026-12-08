@@ -30,6 +30,7 @@ cd web && npm run dev              # builder UI :3000
 - `src/worktown/harness/harness.py`: one turn (order: limits → greeting → human/topic → retrieval
   + confidence floor → CAG + RAG prompt → Haiku, escalating to Sonnet → grounding check → reply/handoff)
 - `src/worktown/cag.py`: pinned docs (CAG) + pin suggestions from traces
+- `src/worktown/review.py`: chunk review (flags, test search, overrides in `chunk_overrides.yaml`)
 - `src/worktown/store.py`: SQLite (FTS5 + vectors + traces + sessions), behind the `VectorStore` protocol
 - `src/worktown/channels/twilio_whatsapp.py`: webhook signature check, dedupe, reply in background
 - `web/`: Next.js builder (stages 01-04, SSE-driven build animation)
