@@ -73,7 +73,7 @@ def load_cached_knowledge(cfg: ClientConfig) -> CachedKnowledge:
     for p in files:
         rel = p.relative_to(cfg.docs_dir).as_posix()
         try:
-            doc = load_path(p, cfg.docs_dir)
+            doc = load_path(p, cfg.docs_dir, cfg.ingest.pdf_parser)
         except UnreadableDocument:
             continue
         rank = _matches(rel, doc.source, cfg.cag.pinned)

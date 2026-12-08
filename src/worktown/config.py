@@ -8,6 +8,7 @@ import copy
 import os
 import re
 from pathlib import Path
+from typing import Literal
 
 import yaml
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -109,6 +110,19 @@ class Retrieval(BaseModel):
     keyword_weight: float = 1.0
 
 
+DOC_TYPES = ("faq", "table", "list", "text")
+
+
+class Ingest(BaseModel):
+    """How documents are read and chunked."""
+    # "layout": read PDFs by their layout so tables stay tables (Docling when installed, else
+    # pdfplumber); "plain": text only (pypdf). Layout falls back to plain on any failure.
+    pdf_parser: Literal["layout", "plain"] = "layout"
+    # Force a chunking strategy for some docs, by glob over the doc path or URL:
+    # {"*faq*": "faq", "price-list.pdf": "table"}. Docs not listed are detected (chunker.doc_type).
+    doc_types: dict[str, Literal["faq", "table", "list", "text"]] = Field(default_factory=dict)
+
+
 class Cag(BaseModel):
     """CAG + RAG: the documents people ask about most are pinned whole into the
     (prompt-cached) system prompt; RAG searches everything else."""
@@ -193,6 +207,7 @@ class ClientConfig(BaseModel):
     topics: Topics = Field(default_factory=Topics)
     handoff: Handoff = Field(default_factory=Handoff)
     retrieval: Retrieval = Field(default_factory=Retrieval)
+    ingest: Ingest = Field(default_factory=Ingest)
     cag: Cag = Field(default_factory=Cag)
     models: Models = Field(default_factory=Models)
     budget: Budget = Field(default_factory=Budget)

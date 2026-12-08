@@ -27,6 +27,7 @@ class Chunk:
     ordinal: int
     content_hash: str
     id: int | None = None
+    doc_type: str = "text"  # faq | table | list | text: how it was chunked (chunker.doc_type)
 
 
 @dataclass

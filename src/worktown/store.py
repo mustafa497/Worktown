@@ -30,6 +30,7 @@ CREATE TABLE IF NOT EXISTS chunks (
   content_hash TEXT NOT NULL,
   vector BLOB NOT NULL,
   created_at REAL NOT NULL,
+  doc_type TEXT NOT NULL DEFAULT 'text',
   UNIQUE(tenant_id, content_hash)
 );
 CREATE INDEX IF NOT EXISTS chunks_tenant ON chunks(tenant_id);
@@ -111,6 +112,10 @@ class SqliteStore:
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA journal_mode=WAL")
         self.conn.executescript(SCHEMA)
+        cols = {r["name"] for r in self.conn.execute("PRAGMA table_info(chunks)")}
+        if "doc_type" not in cols:  # databases created before per-type chunking
+            with self.conn:
+                self.conn.execute("ALTER TABLE chunks ADD COLUMN doc_type TEXT NOT NULL DEFAULT 'text'")
         self._cache: dict[str, tuple[np.ndarray, list[int]]] = {}
 
     # ---- writes ------------------------------------------------------
@@ -121,9 +126,9 @@ class SqliteStore:
             for c, v in zip(chunks, vectors):
                 cur = self.conn.execute(
                     "INSERT OR IGNORE INTO chunks(tenant_id, source, title, heading, text, ordinal,"
-                    " content_hash, vector, created_at) VALUES (?,?,?,?,?,?,?,?,?)",
+                    " content_hash, vector, created_at, doc_type) VALUES (?,?,?,?,?,?,?,?,?,?)",
                     (tenant_id, c.source, c.title, c.heading, c.text, c.ordinal, c.content_hash,
-                     np.asarray(v, dtype=np.float32).tobytes(), now),
+                     np.asarray(v, dtype=np.float32).tobytes(), now, c.doc_type),
                 )
                 added += cur.rowcount
         self._cache.pop(tenant_id, None)
@@ -160,7 +165,8 @@ class SqliteStore:
     def _row_to_chunk(r: sqlite3.Row) -> Chunk:
         return Chunk(tenant_id=r["tenant_id"], source=r["source"], title=r["title"],
                      heading=r["heading"], text=r["text"], ordinal=r["ordinal"],
-                     content_hash=r["content_hash"], id=r["id"])
+                     content_hash=r["content_hash"], id=r["id"],
+                     doc_type=r["doc_type"] if "doc_type" in r.keys() else "text")
 
     def keyword_search(self, tenant_id: str, query: str, k: int) -> list[tuple[Chunk, float]]:
         fq = _fts_query(query)

@@ -2,11 +2,17 @@
 from __future__ import annotations
 
 import csv
+import hashlib
+import importlib.util
 import io
+import logging
 import re
+from functools import lru_cache
 from pathlib import Path
 
 from ..interfaces import Document
+
+log = logging.getLogger(__name__)
 
 SUPPORTED = {".pdf", ".docx", ".md", ".markdown", ".txt", ".html", ".htm", ".csv"}
 
@@ -28,7 +34,65 @@ def clean_text(text: str) -> str:
     return text.strip()
 
 
-def _pdf(data: bytes) -> str:
+# ---- tables ------------------------------------------------------------------------------
+# A table read as plain text loses which value belongs to which column ("Weekend 3 months
+# 5,000"). Every table, whatever the format, becomes one self-contained line per row with the
+# header names repeated: "Plan: Weekend; Duration: 3 months; Fee: Rs 5,000". The same "; "
+# format as CSV rows, so chunker.is_row_line recognises all of them.
+
+def _cell(c) -> str:
+    return re.sub(r"\s+", " ", re.sub(r"\*\*|__", "", str(c if c is not None else ""))).strip()
+
+
+def table_lines(rows: list[list], caption: str = "") -> list[str]:
+    """Rows (first row = header) -> one line per data row, each naming its columns. A one-column
+    or one-row table has no headers to repeat: its cells are returned as plain lines."""
+    rows = [[_cell(c) for c in r] for r in rows]
+    rows = [r for r in rows if any(r)]
+    if not rows:
+        return []
+    width = max(len(r) for r in rows)
+    if len(rows) < 2 or width < 2:
+        return [" ".join(c for c in r if c) for r in rows]
+    header = rows[0] + [""] * (width - len(rows[0]))
+    header = [h or f"Column {i + 1}" for i, h in enumerate(header)]
+    lead = f"{caption.strip()} - " if caption.strip() else ""
+    out = []
+    for r in rows[1:]:
+        if r == rows[0]:  # header repeated at the top of the next page
+            continue
+        pairs = [f"{h}: {v}" for h, v in zip(header, r) if v]
+        if pairs:
+            out.append(lead + "; ".join(pairs))
+    return out
+
+
+_MD_TABLE_SEP = re.compile(r"^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$")
+
+
+def md_tables_to_rows(text: str) -> str:
+    """Markdown pipe tables -> one paragraph per row (table_lines)."""
+    lines = text.split("\n")
+    out: list[str] = []
+    i = 0
+    while i < len(lines):
+        if i + 1 < len(lines) and "|" in lines[i] and _MD_TABLE_SEP.match(lines[i + 1]):
+            rows = [lines[i].strip().strip("|").split("|")]
+            j = i + 2
+            while j < len(lines) and "|" in lines[j] and lines[j].strip():
+                rows.append(lines[j].strip().strip("|").split("|"))
+                j += 1
+            out.append("\n\n" + "\n\n".join(table_lines(rows)) + "\n")
+            i = j
+            continue
+        out.append(lines[i])
+        i += 1
+    return "\n".join(out)
+
+
+# ---- PDF ---------------------------------------------------------------------------------
+
+def _pdf_plain(data: bytes) -> str:
     from pypdf import PdfReader
 
     reader = PdfReader(io.BytesIO(data))
@@ -38,6 +102,130 @@ def _pdf(data: bytes) -> str:
         if t.strip():
             pages.append(f"# Page {i}\n{t}")
     return "\n\n".join(pages)
+
+
+def _pdf_plumber(data: bytes) -> str:
+    """Tables found by ruling lines and text alignment (no ML model). Page text outside the
+    tables is kept as is; each table follows as row lines."""
+    import pdfplumber
+
+    pages = []
+    with pdfplumber.open(io.BytesIO(data)) as pdf:
+        for i, page in enumerate(pdf.pages, 1):
+            tables = page.find_tables()
+            boxes = [t.bbox for t in tables]
+
+            def outside(obj, boxes=boxes) -> bool:
+                if obj.get("object_type") != "char":
+                    return True
+                x, y = (obj["x0"] + obj["x1"]) / 2, (obj["top"] + obj["bottom"]) / 2
+                return not any(b[0] <= x <= b[2] and b[1] <= y <= b[3] for b in boxes)
+
+            text = (page.filter(outside) if boxes else page).extract_text() or ""
+            parts = [text.strip()] if text.strip() else []
+            for t in tables:
+                lines = table_lines(t.extract())
+                if lines:
+                    parts.append("\n\n".join(lines))
+            if parts:
+                pages.append(f"# Page {i}\n" + "\n\n".join(parts))
+    return "\n\n".join(pages)
+
+
+def _label(item) -> str:
+    lab = getattr(item, "label", "")
+    return str(getattr(lab, "value", lab)).split(".")[-1].lower()
+
+
+def docling_to_markdown(document) -> str:
+    """A Docling document -> the engine's light markdown: headings stay headings (so
+    chunker._sections works unchanged), tables become row lines labelled with their caption."""
+    out: list[str] = []
+    captions: set[str] = set()
+    items = [it for it, _ in document.iterate_items()]
+    for it in items:
+        if _label(it) == "table" and hasattr(it, "caption_text"):
+            captions.add((it.caption_text(document) or "").strip())
+    for it in items:
+        label = _label(it)
+        text = _cell(getattr(it, "text", ""))
+        if label in ("page_header", "page_footer", "picture"):
+            continue
+        if label == "table":
+            grid = getattr(getattr(it, "data", None), "grid", None) or []
+            rows = [[getattr(c, "text", "") for c in row] for row in grid]
+            cap = it.caption_text(document) if hasattr(it, "caption_text") else ""
+            lines = table_lines(rows, cap or "")
+            if lines:
+                out.append("\n\n".join(lines))
+        elif not text or (label == "caption" and text in captions):
+            continue
+        elif label == "title":
+            out.append(f"# {text}")
+        elif label == "section_header":
+            out.append("#" * min(int(getattr(it, "level", 1) or 1) + 1, 4) + f" {text}")
+        elif label == "list_item":
+            out.append(f"- {text}")
+        else:
+            out.append(text)
+    return "\n\n".join(out)
+
+
+@lru_cache(maxsize=1)
+def _docling_converter():
+    from docling.document_converter import DocumentConverter
+
+    return DocumentConverter()
+
+
+def _pdf_docling(data: bytes) -> str:
+    from docling.datamodel.base_models import DocumentStream
+
+    res = _docling_converter().convert(DocumentStream(name="upload.pdf", stream=io.BytesIO(data)))
+    return docling_to_markdown(res.document)
+
+
+def layout_backends() -> list[tuple[str, object]]:
+    """Layout parsers that are installed, best first. Docling is an optional extra
+    (`uv sync --extra layout`): it reads layout with ML models, far better on scanned or
+    complex PDFs, but pulls in torch. pdfplumber is always there."""
+    out: list[tuple[str, object]] = []
+    if importlib.util.find_spec("docling") is not None:
+        out.append(("docling", _pdf_docling))
+    if importlib.util.find_spec("pdfplumber") is not None:
+        out.append(("pdfplumber", _pdf_plumber))
+    return out
+
+
+def _cache_path(name: str, data: bytes) -> Path:
+    from .. import config as C
+
+    key = hashlib.sha256(name.encode() + b"\x00" + data).hexdigest()[:32]
+    return C.DATA_DIR / "parse-cache" / f"{key}.md"
+
+
+def _pdf(data: bytes, parser: str = "layout") -> str:
+    """Layout parsers first (cached by file content: a rebuild doesn't re-parse an unchanged
+    PDF); any failure falls back to the next one and finally to plain text. Never drops a doc."""
+    if parser == "layout":
+        for name, fn in layout_backends():
+            path = _cache_path(name, data)
+            if path.exists():
+                return path.read_text(encoding="utf-8")
+            try:
+                text = fn(data)
+            except Exception as e:  # noqa: BLE001 - a broken parser must not lose the document
+                log.warning("PDF layout parser %s failed (%s); trying the next one", name, e)
+                continue
+            if text.strip():
+                try:
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_text(text, encoding="utf-8")
+                except OSError:
+                    pass
+                return text
+        log.warning("no PDF layout parser worked; reading the PDF as plain text")
+    return _pdf_plain(data)
 
 
 def _docx(data: bytes) -> str:
@@ -56,8 +244,7 @@ def _docx(data: bytes) -> str:
         else:
             out.append(t)
     for table in d.tables:
-        for row in table.rows:
-            out.append(" | ".join(c.text.strip() for c in row.cells))
+        out.extend(table_lines([[c.text for c in row.cells] for row in table.rows]))
     return "\n\n".join(out)
 
 
@@ -131,7 +318,7 @@ def html_to_markdown(html: str) -> tuple[str, str]:
         return title, ""
     lines: list[str] = []
     emitted: set[int] = set()
-    for n in root.css("h1, h2, h3, h4, p, li, tr, td, th, dt, dd, blockquote, pre"):
+    for n in root.css("h1, h2, h3, h4, table, p, li, tr, td, th, dt, dd, blockquote, pre"):
         # Text inside an element already written out (a product card <li> holding its own <h3>
         # and price) is part of that line: writing it again would repeat it 2-3 times.
         a, inside = n.parent, False
@@ -141,6 +328,18 @@ def html_to_markdown(html: str) -> tuple[str, str]:
                 break
             a = a.parent
         if inside:
+            continue
+        if n.tag == "table":
+            # A data table (rows of cells, no nested headings or tables: those are layout
+            # tables) -> one line per row naming its columns. Layout tables fall through to
+            # their rows and cells below.
+            trs = n.css("tr")
+            rows = [[c.text(separator=" ", strip=True) for c in tr.css("th, td")] for tr in trs]
+            if (len(rows) >= 2 and max(map(len, rows)) >= 2
+                    and n.css_first("table table, h1, h2, h3, h4, ul, ol") is None):
+                cap = n.css_first("caption")
+                emitted.add(n.mem_id)
+                lines.extend(table_lines(rows, cap.text(strip=True) if cap else ""))
             continue
         if n.tag == "tr":  # one line per table row, so each value stays next to its label
             cells = [re.sub(r"\s+", " ", c.text(separator=" ", strip=True)) for c in n.css("th, td")]
@@ -177,14 +376,14 @@ def _csv(data: bytes) -> str:
     )
 
 
-def load_bytes(name: str, data: bytes, source: str | None = None) -> Document:
+def load_bytes(name: str, data: bytes, source: str | None = None, pdf_parser: str = "layout") -> Document:
     ext = Path(name).suffix.lower()
     if ext not in SUPPORTED:
         raise UnreadableDocument(f"unsupported file type: {ext or name}")
     title = Path(name).stem.replace("_", " ").replace("-", " ").strip()
     try:
         if ext == ".pdf":
-            text, kind = _pdf(data), "pdf"
+            text, kind = _pdf(data, pdf_parser), "pdf"
         elif ext == ".docx":
             text, kind = _docx(data), "docx"
         elif ext in (".html", ".htm"):
@@ -193,7 +392,8 @@ def load_bytes(name: str, data: bytes, source: str | None = None) -> Document:
         elif ext == ".csv":
             text, kind = _csv(data), "csv"
         else:
-            text, kind = data.decode("utf-8", errors="replace"), ("txt" if ext == ".txt" else "md")
+            text = md_tables_to_rows(data.decode("utf-8", errors="replace"))
+            kind = "txt" if ext == ".txt" else "md"
     except Exception as e:  # corrupt / encrypted files
         raise UnreadableDocument(f"{name}: {e}") from e
     text = clean_text(text)
@@ -202,7 +402,7 @@ def load_bytes(name: str, data: bytes, source: str | None = None) -> Document:
     return Document(source=source or name, title=title, text=text, kind=kind)
 
 
-def load_path(path: Path, base: Path) -> Document:
+def load_path(path: Path, base: Path, pdf_parser: str = "layout") -> Document:
     rel = path.relative_to(base).as_posix()
     data = path.read_bytes()
     if path.suffix.lower() == ".md" and data.startswith(b"<!-- source:"):
@@ -215,4 +415,4 @@ def load_path(path: Path, base: Path) -> Document:
         doc.title = m.group(1).strip() if m else url
         doc.kind = "web"
         return doc
-    return load_bytes(path.name, data, source=rel)
+    return load_bytes(path.name, data, source=rel, pdf_parser=pdf_parser)

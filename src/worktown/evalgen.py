@@ -75,7 +75,7 @@ def load_docs(cfg: ClientConfig) -> list[tuple[str, str]]:
     docs = []
     for p in _doc_files(cfg.docs_dir):
         try:
-            d = load_path(p, cfg.docs_dir)
+            d = load_path(p, cfg.docs_dir, cfg.ingest.pdf_parser)
         except (UnreadableDocument, OSError, ValueError):
             continue
         if d.text.strip():

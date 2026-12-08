@@ -14,7 +14,7 @@ import numpy as np
 from ..config import ClientConfig
 from ..embed import get_embedder
 from ..store import SqliteStore, get_store
-from .chunker import CHUNKER_VERSION, chunk_document
+from .chunker import CHUNKER_VERSION, chunk_document, doc_type
 from .loaders import SUPPORTED, UnreadableDocument, load_path
 
 Event = dict
@@ -79,7 +79,7 @@ def run_ingest(cfg: ClientConfig, store: SqliteStore | None = None, embedder=Non
     seen_doc_hashes: dict[str, str] = {}
     for path in files:
         try:
-            doc = load_path(path, cfg.docs_dir)
+            doc = load_path(path, cfg.docs_dir, cfg.ingest.pdf_parser)
         except UnreadableDocument as e:
             warnings.append(str(e))
             yield {"stage": "error", "source": path.name, "reason": str(e)}
@@ -98,7 +98,8 @@ def run_ingest(cfg: ClientConfig, store: SqliteStore | None = None, embedder=Non
         # The skip key covers everything that shapes the index, not just the text: changing
         # chunk_size/overlap in client.yaml, the chunker, or the embedding model re-indexes the
         # doc (mixing vectors from two models would make search return noise or crash).
-        index_key = hashlib.sha256(f"{CHUNKER_VERSION}\x00{cfg.retrieval.chunk_size}\x00"
+        kind = doc_type(doc, cfg.ingest.doc_types)
+        index_key = hashlib.sha256(f"{CHUNKER_VERSION}\x00{kind}\x00{cfg.retrieval.chunk_size}\x00"
                                    f"{cfg.retrieval.chunk_overlap}\x00{embedder.name}\x00{embedder.dim}"
                                    f"\x00{cfg.identity.company_name}\x00{doc.text}".encode()).hexdigest()
         if store.source_hash(tenant, doc.source) == index_key:
@@ -107,8 +108,8 @@ def run_ingest(cfg: ClientConfig, store: SqliteStore | None = None, embedder=Non
             continue
 
         chunks = chunk_document(doc, tenant, cfg.retrieval.chunk_size, cfg.retrieval.chunk_overlap,
-                                company=cfg.identity.company_name)
-        yield {"stage": "chunk", "source": doc.source, "chunks": len(chunks),
+                                company=cfg.identity.company_name, kind=kind)
+        yield {"stage": "chunk", "source": doc.source, "chunks": len(chunks), "doc_type": kind,
                "samples": [c.text[:160] for c in chunks[:3]]}
 
         vecs = []

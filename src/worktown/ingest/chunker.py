@@ -3,16 +3,18 @@ with overlap. Each chunk remembers the heading it sits under, and its first line
 heading path ("Title > Section > Subsection"), so search and the model see where it sits."""
 from __future__ import annotations
 
+import fnmatch
 import hashlib
 import re
 from dataclasses import dataclass, field
+from pathlib import PurePosixPath
 
 from ..interfaces import Chunk, Document
 
 _HEADING = re.compile(r"^(#{1,4})\s+(.*)$")
 
 # Bump when chunking output changes, so `wt ingest` re-chunks docs whose text did not change.
-CHUNKER_VERSION = 5
+CHUNKER_VERSION = 6
 # On scraped pages, a section shorter than this is joined to its neighbour (see _merge_small).
 # Kept low on purpose: real topic sections (one branch, one plan) are ~90-200 chars and must
 # stay separate chunks, or a merged chunk's similarity drops under the confidence floor.
@@ -146,29 +148,144 @@ def _split_long(par: str, size: int) -> list[str]:
     return out
 
 
-def chunk_document(doc: Document, tenant_id: str, size: int = 900, overlap: int = 150,
-                   company: str = "") -> list[Chunk]:
-    """company: named in a chunk's first line when the doc title lacks it (see _context)."""
-    chunks: list[Chunk] = []
-    ordinal = 0
-    sections = _merge_small(_sections(doc.text, doc.title), size, web=doc.kind == "web")
-    for heading, path, body in sections:
-        pars = [p.strip() for p in re.split(r"\n\s*\n", body) if p.strip()]
-        pieces: list[str] = []
-        for p in pars:
+# ---- document types (RAGFlow idea: chunk each kind of document its own way) ----------------
+# "Key: value; Key: value" - a table row from loaders.table_lines or a CSV row, optionally
+# led by its table's caption ("Fees - Plan: Weekend; Fee: 5,000").
+_ROW = re.compile(r"^(?:[^\n]{1,80} - )?[^;:\n]{1,60}: [^;\n]+(?:; [^;:\n]{1,60}: [^;\n]+)+$")
+# "- Field: value": one field of a list item (coach, product, tournament from a JSON API).
+_FIELD = re.compile(r"^\s*- [^:\n]{1,60}:\s")
+# Table rows up to this long are grouped (up to TABLE_GROUP_ROWS from one table) into a chunk;
+# a lone short row ("Plan: Weekend; Fee: 5,000") is too little text to rank well on its own.
+TABLE_GROUP_CHARS = 120
+TABLE_GROUP_ROWS = 5
+
+
+def is_row_line(line: str) -> bool:
+    return bool(_ROW.match(line.strip()))
+
+
+def doc_type(doc: Document, overrides: dict[str, str] | None = None) -> str:
+    """faq | table | list | text. A client's `ingest.doc_types` globs (over the doc's path or
+    URL, or its file name) win; otherwise the shape of the text decides. No client logic here."""
+    names = [doc.source.lower(), PurePosixPath(doc.source).name.lower()]
+    for pattern, kind in (overrides or {}).items():
+        if any(fnmatch.fnmatch(n, pattern.lower()) for n in names):
+            return kind
+    if doc.kind == "csv":
+        return "table"
+    heads = [m.group(2).strip() for m in map(_HEADING.match, doc.text.split("\n")) if m]
+    questions = [h for h in heads if h.endswith("?")]
+    if len(questions) >= 3 and len(questions) >= 0.5 * len(heads):
+        return "faq"
+    lines = [ln.strip() for ln in doc.text.split("\n") if ln.strip() and not _HEADING.match(ln.strip())]
+    rows = [ln for ln in lines if is_row_line(ln)]
+    if len(rows) >= 3 and len(rows) >= 0.6 * len(lines):
+        return "table"
+    secs = [b for h, _, b in _sections(doc.text, doc.title) if h]
+    def fields(body: str) -> bool:
+        ls = [ln for ln in body.split("\n") if ln.strip()]
+        return bool(ls) and sum(bool(_FIELD.match(ln)) for ln in ls) >= 0.6 * len(ls)
+    if len(secs) >= 3 and sum(map(fields, secs)) >= 0.7 * len(secs):
+        return "list"
+    return "text"
+
+
+def _pack(pieces: list[str], size: int, overlap: int) -> list[str]:
+    """Paragraphs -> chunk bodies up to `size`, repeating whole sentences as overlap."""
+    out, buf = [], ""
+    for piece in pieces:
+        if buf and len(buf) + len(piece) + 2 > size:
+            out.append(buf)
+            tail = _overlap_tail(buf, overlap)
+            buf = f"{tail}\n\n{piece}".strip() if tail else piece
+        else:
+            buf = f"{buf}\n\n{piece}".strip()
+    if buf:
+        out.append(buf)
+    return out
+
+
+def _paragraphs(body: str, size: int) -> list[str]:
+    pieces: list[str] = []
+    for p in (p.strip() for p in re.split(r"\n\s*\n", body)):
+        if p:
             pieces.extend(_split_long(p, size))
-        buf = ""
-        for piece in pieces:
-            if buf and len(buf) + len(piece) + 2 > size:
-                chunks.append(_make(doc, tenant_id, heading, path, buf, ordinal, company))
-                ordinal += 1
-                tail = _overlap_tail(buf, overlap)
-                buf = f"{tail}\n\n{piece}".strip() if tail else piece
-            else:
-                buf = f"{buf}\n\n{piece}".strip()
-        if buf or (heading and not pieces):
-            chunks.append(_make(doc, tenant_id, heading, path, buf or heading, ordinal, company))
-            ordinal += 1
+    return pieces
+
+
+def _table_bodies(body: str, size: int) -> list[str]:
+    """One row per chunk; short rows grouped (TABLE_GROUP_ROWS max) but never across two tables:
+    any other text between rows ends a table. Text that is not a row is packed as usual."""
+    units: list[tuple[bool, str]] = []  # (is_row, text)
+    for p in (p.strip() for p in re.split(r"\n\s*\n", body)):
+        if not p:
+            units.append((False, ""))  # keeps tables apart
+            continue
+        ls = [ln.strip() for ln in p.split("\n") if ln.strip()]
+        if all(is_row_line(ln) for ln in ls):
+            units.extend((True, ln) for ln in ls)
+        else:
+            units.append((False, p))
+    out: list[str] = []
+    group: list[str] = []
+    text: list[str] = []
+
+    def flush_group():
+        if group:
+            out.append("\n".join(group))
+            group.clear()
+
+    def flush_text():
+        if text:
+            out.extend(_pack([x for t in text for x in _split_long(t, size)], size, 0))
+            text.clear()
+
+    for is_row, t in units:
+        if not is_row:
+            flush_group()
+            if t:
+                text.append(t)
+            continue
+        flush_text()
+        fits = len(t) <= TABLE_GROUP_CHARS and len(group) < TABLE_GROUP_ROWS \
+            and sum(len(g) + 1 for g in group) + len(t) <= size
+        if group and (not fits or len(group[-1]) > TABLE_GROUP_CHARS):
+            flush_group()
+        if len(t) > TABLE_GROUP_CHARS:
+            out.extend(_split_long(t, size))
+        else:
+            group.append(t)
+    flush_group()
+    flush_text()
+    return out
+
+
+def chunk_document(doc: Document, tenant_id: str, size: int = 900, overlap: int = 150,
+                   company: str = "", kind: str | None = None) -> list[Chunk]:
+    """company: named in a chunk's first line when the doc title lacks it (see _context).
+    kind: faq | table | list | text (default: detected, see doc_type). Every kind keeps the
+    heading-path first line; only where chunks start and end differs:
+      faq   one question and its answer per chunk; a long answer is split and every part
+            repeats the question (it is the heading, so it is in each part's first line)
+      table one row per chunk, short rows of the same table grouped (_table_bodies)
+      list  one item (coach, product, event) per chunk, all its fields together
+      text  sections packed to size with whole-sentence overlap (the original chunker)"""
+    kind = kind or doc_type(doc)
+    chunks: list[Chunk] = []
+    sections = _sections(doc.text, doc.title)
+    if kind == "text":
+        sections = _merge_small(sections, size, web=doc.kind == "web")
+    for heading, path, body in sections:
+        if kind == "table":
+            bodies = _table_bodies(body, size)
+        elif kind in ("faq", "list"):  # an answer or an item is never mixed with the next one
+            bodies = _pack(_paragraphs(body, size), size, 0)
+        else:
+            bodies = _pack(_paragraphs(body, size), size, overlap)
+        if not bodies and heading:
+            bodies = [heading]
+        for b in bodies:
+            chunks.append(_make(doc, tenant_id, heading, path, b, len(chunks), company, kind))
     return chunks
 
 
@@ -203,9 +320,9 @@ def _context(title: str, path: list[str], heading: str, company: str = "") -> st
 
 
 def _make(doc: Document, tenant_id: str, heading: str, path: list[str], text: str, ordinal: int,
-          company: str = "") -> Chunk:
+          company: str = "", kind: str = "text") -> Chunk:
     # The embedded/indexed text starts with the heading path so retrieval sees context.
     full = f"{_context(doc.title, path, heading, company)}\n{text}"
     h = hashlib.sha256(f"{doc.source}\x00{ordinal}\x00{full}".encode()).hexdigest()[:32]
     return Chunk(tenant_id=tenant_id, source=doc.source, title=doc.title, heading=heading,
-                 text=full, ordinal=ordinal, content_hash=h)
+                 text=full, ordinal=ordinal, content_hash=h, doc_type=kind)

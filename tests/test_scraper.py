@@ -110,7 +110,9 @@ def test_table_rows_keep_values_next_to_their_labels():
       <tr><td>In Stock</td><td>5 - 7 Working Days</td></tr>
       <tr><td>Pre-Order</td><td>Upon release</td></tr></table></main>"""
     _, md = html_to_markdown(html)
-    assert "In Stock | 5 - 7 Working Days" in md and "Pre-Order | Upon release" in md
+    # Each row names its columns, so a row is readable on its own (RAGFlow-style tables).
+    assert "Product Type: In Stock; Delivery: 5 - 7 Working Days" in md
+    assert "Product Type: Pre-Order; Delivery: Upon release" in md
     assert md.count("5 - 7 Working Days") == 1
 
 
