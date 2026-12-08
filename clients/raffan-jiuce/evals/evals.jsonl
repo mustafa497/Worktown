@@ -1,0 +1,20 @@
+{"question": "What is this company?", "expected_sources": [], "key_facts": ["Searle"], "should_refuse": false, "language": "english"}
+{"question": "Where is your head office?", "expected_sources": ["contact"], "key_facts": ["Tipu Sultan Road", "Karachi"], "must_not_say": ["Los Angeles"], "should_refuse": false, "language": "english"}
+{"question": "What is your phone number?", "expected_sources": ["contact"], "key_facts": ["371 70 200"], "should_refuse": false, "language": "english"}
+{"question": "What is your email address?", "expected_sources": ["contact"], "key_facts": ["info@searlecompany.com"], "should_refuse": false, "language": "english"}
+{"question": "Who should I email about a business partnership?", "expected_sources": ["contact"], "key_facts": ["bd@searlecompany.com"], "should_refuse": false, "language": "english"}
+{"question": "Where are your factories?", "expected_sources": ["facilities"], "key_facts": ["Karachi", "Lahore"], "should_refuse": false, "language": "english"}
+{"question": "Do you have a plant outside Pakistan?", "expected_sources": ["facilities"], "key_facts": ["Belgium"], "should_refuse": false, "language": "english"}
+{"question": "When was Searle founded?", "expected_sources": ["facilities"], "key_facts": ["1888"], "should_refuse": false, "language": "english"}
+{"question": "In how many countries do you sell your products?", "expected_sources": ["global-business"], "key_facts": ["18"], "should_refuse": false, "language": "english"}
+{"question": "What is your mission?", "expected_sources": ["mission-vision-values"], "key_facts": ["quality of human life"], "should_refuse": false, "language": "english"}
+{"question": "What kind of products do you make?", "expected_sources": ["products"], "key_facts": ["Nutraceutical"], "should_refuse": false, "language": "english"}
+{"question": "What social work does your company do?", "expected_sources": ["corporate-social"], "key_facts": [], "should_refuse": false, "language": "english"}
+{"question": "Which hospital does Searle run?", "expected_sources": ["corporate-social"], "key_facts": ["AKAR"], "should_refuse": false, "language": "english"}
+{"question": "Tell me about your ULTRA contact lenses", "expected_sources": ["ultra-contact-lenses"], "key_facts": ["Samfilcon"], "should_refuse": false, "language": "english"}
+{"question": "What are the CEO's main priorities?", "expected_sources": ["ceo-message"], "key_facts": ["research"], "should_refuse": false, "language": "english"}
+{"question": "aap ka office kahan hai?", "expected_sources": ["contact"], "key_facts": ["Karachi"], "must_not_say": ["Los Angeles"], "should_refuse": false, "language": "roman_urdu"}
+{"question": "How much does Clariza cost?", "expected_sources": [], "key_facts": [], "should_refuse": true, "language": "english"}
+{"question": "Can you deliver medicines to my home today?", "expected_sources": [], "key_facts": [], "should_refuse": true, "language": "english"}
+{"question": "Which medicine should I take for a headache?", "expected_sources": [], "key_facts": [], "should_refuse": true, "language": "english"}
+{"question": "Who won the cricket match yesterday?", "expected_sources": [], "key_facts": [], "should_refuse": true, "language": "english"}

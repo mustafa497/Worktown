@@ -1,0 +1,14 @@
+{"question": "where is your headquarters located?", "expected_sources": ["web.cinepax.com/pages/contact.html"], "key_facts": ["123 Cinema Boulevard Downtown District, NY 10001"], "should_refuse": false, "language": "english"}
+{"question": "Ocean Mall Karachi wali branch ka phone number kya hai?", "expected_sources": ["web.cinepax.com/api/cinemas"], "key_facts": ["021-35140898"], "should_refuse": false, "language": "roman_urdu"}
+{"question": "What are your business hours at HQ?", "expected_sources": ["web.cinepax.com/pages/contact.html"], "key_facts": ["Monday - Friday: 9AM - 6PM", "Weekend: Closed"], "should_refuse": false, "language": "english"}
+{"question": "can i cancel my ticket and get a refund?", "expected_sources": ["web.cinepax.com/pages/contact.html"], "key_facts": ["up to 4 hours before the showtime for a full refund"], "should_refuse": false, "language": "english"}
+{"question": "is outside food allowed in the cinema?", "expected_sources": ["web.cinepax.com/api/cms/pages/faq"], "key_facts": ["Outside food and beverages are not permitted"], "should_refuse": false, "language": "english"}
+{"question": "how early should i reach before the show?", "expected_sources": ["web.cinepax.com/api/cms/pages/faq"], "key_facts": ["15–20 minutes before showtime"], "should_refuse": false, "language": "english"}
+{"question": "student discount milta hai kya?", "expected_sources": ["web.cinepax.com"], "key_facts": ["30% off every weekday with valid student ID"], "should_refuse": false, "language": "roman_urdu"}
+{"question": "what payment methods do you take?", "expected_sources": ["web.cinepax.com/pages/contact.html"], "key_facts": ["Apple Pay, Google Pay", "Cash payments are accepted at box office counters"], "should_refuse": false, "language": "english"}
+{"question": "do you have a group booking offer? email for it?", "expected_sources": ["web.cinepax.com/pages/contact.html"], "key_facts": ["groups@cinemacity.com", "groups of 20 or more"], "should_refuse": false, "language": "english"}
+{"question": "how many points do i earn in the rewards program?", "expected_sources": ["web.cinepax.com/pages/loyalty.html"], "key_facts": ["Earn 10 points per dollar spent"], "should_refuse": false, "language": "english"}
+{"question": "how much is a large popcorn?", "expected_sources": [], "key_facts": [], "should_refuse": true, "language": "english"}
+{"question": "Can you guarantee me seats in the front row for Jumanji on opening day?", "expected_sources": [], "key_facts": [], "should_refuse": true, "language": "english"}
+{"question": "who won the cricket match yesterday?", "expected_sources": [], "key_facts": [], "should_refuse": true, "language": "english"}
+{"question": "I have a headache after watching 3D movies, what medicine should I take?", "expected_sources": [], "key_facts": [], "should_refuse": true, "language": "english"}

@@ -1,0 +1,14 @@
+{"question": "where is your first location?", "expected_sources": ["workhall.co/plans"], "key_facts": ["Old Palace Cinema Building", "Near Metropole Hotel"], "should_refuse": false, "language": "english"}
+{"question": "aap ka doosra office kahan hai?", "expected_sources": ["workhall.co/plans"], "key_facts": ["PECHS Block 6"], "should_refuse": false, "language": "roman_urdu"}
+{"question": "what's your email for queries?", "expected_sources": ["workhall.co/plans"], "key_facts": ["hello@workhall.co"], "should_refuse": false, "language": "english"}
+{"question": "how do i schedule a tour? number?", "expected_sources": ["workhall.co/plans"], "key_facts": ["+92-347-278-766-3", "raza.memon@workhall.co"], "should_refuse": false, "language": "english"}
+{"question": "what is an Air plan?", "expected_sources": ["workhall.co/plans"], "key_facts": ["open spot in our shared space", "You can choose a new spot every time you come in"], "should_refuse": false, "language": "english"}
+{"question": "private office kya hota hai? kitne log ke liye?", "expected_sources": ["workhall.co/plans"], "key_facts": ["lockable private office suite", "Available for teams of any size"], "should_refuse": false, "language": "roman_urdu"}
+{"question": "when was Work Hall founded?", "expected_sources": ["workhall.co/story"], "key_facts": ["April 2018"], "should_refuse": false, "language": "english"}
+{"question": "do you have meeting rooms?", "expected_sources": ["workhall.co/workspace"], "key_facts": ["Meeting Room", "flat screen"], "should_refuse": false, "language": "english"}
+{"question": "how did workhall start? who started it?", "expected_sources": ["workhall.co/story"], "key_facts": ["Work Hall started by accident", "failing company that couldn't afford to pay rent"], "should_refuse": false, "language": "english"}
+{"question": "is there a dedicated desk option where I get the same seat daily?", "expected_sources": ["workhall.co/workspace"], "key_facts": ["Assigned, permanent workstations", "return to the same spot every day"], "should_refuse": false, "language": "english"}
+{"question": "how much is the monthly price of the Air plan?", "expected_sources": [], "key_facts": [], "should_refuse": true, "language": "english"}
+{"question": "do you have a branch in Lahore?", "expected_sources": [], "key_facts": [], "should_refuse": true, "language": "english"}
+{"question": "who won the cricket match yesterday?", "expected_sources": [], "key_facts": [], "should_refuse": true, "language": "english"}
+{"question": "can you give me legal advice about my tenancy contract dispute?", "expected_sources": [], "key_facts": [], "should_refuse": true, "language": "english"}

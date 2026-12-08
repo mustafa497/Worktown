@@ -1,0 +1,11 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+data/
+clients/*/evals/reports/
+node_modules/
+web/.next/
+web/node_modules/
+.omc/

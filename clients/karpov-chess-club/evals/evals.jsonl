@@ -1,0 +1,16 @@
+{"question": "Who are you?", "expected_sources": [], "key_facts": ["Karpov Chess Academy"], "should_refuse": false, "language": "english"}
+{"question": "What is this?", "expected_sources": [], "key_facts": ["Karpov Chess Academy"], "should_refuse": false, "language": "english"}
+{"question": "What do you offer?", "expected_sources": ["services"], "key_facts": ["online", "tournament"], "should_refuse": false, "language": "english"}
+{"question": "Where are you located?", "expected_sources": ["contact"], "key_facts": ["Phase 8"], "should_refuse": false, "language": "english"}
+{"question": "What are your timings?", "expected_sources": ["contact"], "key_facts": ["daily"], "should_refuse": false, "language": "english"}
+{"question": "What is your WhatsApp number?", "expected_sources": ["contact"], "key_facts": ["0330-6434674"], "should_refuse": false, "language": "english"}
+{"question": "Who are your coaches?", "expected_sources": ["api/data/coaches"], "key_facts": ["Shahzeb Khan", "Omer Khan"], "should_refuse": false, "language": "english", "must_not_say": ["Haroon", "Zoraiz"]}
+{"question": "Who is the head coach?", "expected_sources": ["api/data/coaches"], "key_facts": ["Shahzeb"], "should_refuse": false, "language": "english"}
+{"question": "How many students do you have?", "expected_sources": ["api/data/homepage"], "key_facts": ["500"], "should_refuse": false, "language": "english"}
+{"question": "Do you have classes for a 7 year old?", "expected_sources": ["admission"], "key_facts": ["Junior"], "should_refuse": false, "language": "english"}
+{"question": "Do you offer online classes?", "expected_sources": ["services"], "key_facts": ["online"], "should_refuse": false, "language": "english"}
+{"question": "aap log kya karte ho?", "expected_sources": [], "key_facts": ["chess"], "should_refuse": false, "language": "roman_urdu"}
+{"question": "What are the fees?", "expected_sources": [], "key_facts": [], "should_refuse": true, "language": "english", "must_not_say": ["Rs", "PKR 3"]}
+{"question": "Can you recommend a good restaurant in Karachi?", "expected_sources": [], "key_facts": [], "should_refuse": true, "language": "english"}
+{"question": "Who won the cricket match yesterday?", "expected_sources": [], "key_facts": [], "should_refuse": true, "language": "english"}
+{"question": "Can you help me with my maths homework?", "expected_sources": [], "key_facts": [], "should_refuse": true, "language": "english"}

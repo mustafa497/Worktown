@@ -1,0 +1,52 @@
+<!-- source: https://web.cinepax.com/api/cinemas -->
+# Cinepax cinemas, locations and phone numbers
+
+## CINEPAX AMANAH MALL
+- Location: AMANAH MALL LAHORE
+- Phone: 04235131682
+- Currency: PKR
+
+## CINEPAX BOULEVARD MALL
+- Location: BOULEVARD MALL, HYDERABAD
+- Phone: +923453011616
+- Currency: PKR
+
+## CINEPAX HOTELONE
+- Location: HOTELONE 99/C, PEOPLES COLONY, FAISALABAD.
+- Phone: +923349246372
+- Currency: PKR
+
+## CINEPAX JINNAH PARK
+- Location: JINNAH PARK, KECHARI ROAD RAWALPINDI
+- Phone: 051-8467156
+- Currency: PKR
+
+## CINEPAX KINGS MALL
+- Location: KINGS MALL GUJRANWALA
+- Phone: 0321-9246372
+- Currency: PKR
+
+## CINEPAX MALL OF SIALKOT
+- Location: MALL OF SIALKOT.SIALKOT
+- Phone: +9252-4298022
+- Currency: PKR
+
+## CINEPAX NAYYAR MALL
+- Location: NAYYAR MALL, GUJRAT.
+- Phone: +923332463725
+- Currency: PKR
+
+## CINEPAX OCEAN MALL
+- Location: 4TH FLOOR, OCEAN TOWER,, KARACHI
+- Phone: 021-35140898
+- Currency: PKR
+
+## CINEPAX PACKAGES MALL
+- Location: Walton Road, , Lahore, Punjab
+- Phone: 0423-2325976 |+92302-6265019
+- Currency: PKR
+
+## CINEPAX WORLD TRADE CENTER
+- Location: WORLD TRADE CENTRE - GIGA MALL, ISLAMABAD.
+- Phone: 0512725546
+- Currency: PKR

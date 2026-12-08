@@ -1,0 +1,16 @@
+# Files `railway up` must never upload. Secrets go in Railway's Variables tab.
+.env
+.env.*
+**/.env
+**/.env.*
+!.env.example
+
+# Not needed to build the API image. A leading "/" anchors to the repo root:
+# unanchored "web/" would also drop the scraped pages in clients/<id>/docs/web/.
+/data/
+/.venv/
+/web/
+/.omc/
+.pytest_cache/
+.ruff_cache/
+/worktown.mp4

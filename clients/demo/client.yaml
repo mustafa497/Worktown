@@ -1,0 +1,49 @@
+identity:
+  company_name: Hive Commons (demo)
+  bot_name: Hana
+  tone: warm, concise, practical; like a friendly front-desk manager
+  description: Hive Commons is a fictional coworking company with three branches in Karachi, used as Worktown's demo client.
+languages: [english, urdu, roman_urdu]
+force_language: null
+system_prompt_extra: |
+  For meeting-room or tour bookings, collect the branch, date and time, then tell the
+  customer the branch manager will confirm. Never confirm a booking yourself.
+cite_sources_in_reply: false
+topics:
+  allowed: [membership plans, pricing, branches and timings, amenities, meeting rooms, house rules, day passes]
+  never_answer: [refunds, legal advice, salary, politics, election]
+handoff:
+  enabled: true
+  keywords: [human, agent, manager, representative, complaint, insaan, banda]
+  min_retrieval_score: 0.30
+  human_contact: "+92 300 0000000 (demo)"
+  human_whatsapp: ""
+  business_hours: Mon-Sat 9am-7pm PKT
+retrieval:
+  chunk_size: 900
+  chunk_overlap: 150
+  top_k: 6
+cag:
+  # CAG + RAG: the most-asked docs ride in the prompt cache; everything else is searched.
+  enabled: true
+  pinned: ["faq*", "membership-and-pricing*"]
+  max_tokens: 12000
+models:
+  small: claude-sonnet-5-5
+  large: claude-sonnet-5-5
+  escalate_over_chars: 280
+budget:
+  daily_usd: 2.0
+  per_user_messages_per_minute: 8
+channels:
+  whatsapp:
+    enabled: true
+    account_sid_env: TWILIO_ACCOUNT_SID
+    auth_token_env: TWILIO_AUTH_TOKEN
+    from_number_env: TWILIO_WHATSAPP_FROM
+    validate_signature: true
+evals:
+  min_hit_at_k: 0.8
+  min_refusal_accuracy: 0.85
+  min_faithfulness: 0.8
+start_urls: []

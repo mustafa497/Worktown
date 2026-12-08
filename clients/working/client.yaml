@@ -1,0 +1,93 @@
+identity:
+  company_name: working
+  bot_name: aleena
+  tone: warm, concise, professional,short
+  description: worldclass co working
+languages:
+- english
+- urdu
+- roman_urdu
+force_language: null
+system_prompt_extra: bookings
+cite_sources_in_reply: true
+topics:
+  allowed: []
+  never_answer:
+  - refunds
+  - legal advice
+  - medical advice
+  - technical
+handoff:
+  enabled: true
+  keywords:
+  - human
+  - agent
+  - representative
+  - insaan
+  - banda
+  - complaint
+  min_retrieval_score: 0.26
+  human_contact: '03001234567'
+  human_whatsapp: 03313929635
+  business_hours: Mon-Sat 9am-6pm PKT
+  messages:
+    uncertain:
+      english: I'm not certain about that, so I've passed your question to our team.
+        Someone will get back to you during business hours ({business_hours}). You
+        can also reach us at {human_contact}.
+      roman_urdu: Is baare mein mujhe pakka maloom nahi, is liye maine aap ka sawal
+        hamari team ko bhej diya hai. Business hours ({business_hours}) mein koi aap
+        se rabta karega. Aap {human_contact} par bhi rabta kar sakte hain.
+      urdu: مجھے اس بارے میں یقین نہیں، اس لیے میں نے آپ کا سوال ہماری ٹیم کو بھیج
+        دیا ہے۔ کاروباری اوقات ({business_hours}) میں کوئی آپ سے رابطہ کرے گا۔ آپ
+        {human_contact} پر بھی رابطہ کر سکتے ہیں۔
+    requested:
+      english: Sure. I've passed your chat to our team, and someone will reply during
+        business hours ({business_hours}). You can also reach us at {human_contact}.
+      roman_urdu: Zaroor. Maine aap ki chat hamari team ko bhej di hai, business hours
+        ({business_hours}) mein koi jawab dega. Aap {human_contact} par bhi rabta
+        kar sakte hain.
+      urdu: ضرور۔ میں نے آپ کی چیٹ ہماری ٹیم کو بھیج دی ہے، کاروباری اوقات ({business_hours})
+        میں کوئی جواب دے گا۔ آپ {human_contact} پر بھی رابطہ کر سکتے ہیں۔
+    topic:
+      english: That's something our team handles directly, so I've passed your message
+        on. Someone will reply during business hours ({business_hours}). You can also
+        reach us at {human_contact}.
+      roman_urdu: Yeh maamla hamari team khud dekhti hai, is liye maine aap ka message
+        aage bhej diya hai. Business hours ({business_hours}) mein koi jawab dega.
+        Aap {human_contact} par bhi rabta kar sakte hain.
+      urdu: یہ معاملہ ہماری ٹیم خود دیکھتی ہے، اس لیے میں نے آپ کا پیغام آگے بھیج
+        دیا ہے۔ کاروباری اوقات ({business_hours}) میں کوئی جواب دے گا۔ آپ {human_contact}
+        پر بھی رابطہ کر سکتے ہیں۔
+retrieval:
+  chunk_size: 900
+  chunk_overlap: 150
+  top_k: 6
+  vector_weight: 1.0
+  keyword_weight: 1.0
+cag:
+  enabled: true
+  pinned:
+  - '*/plans'
+  - faq*
+  max_tokens: 12000
+models:
+  small: claude-sonnet-5-5
+  large: claude-sonnet-5-5
+  escalate_over_chars: 280
+budget:
+  daily_usd: 1.0
+  per_user_messages_per_minute: 8
+channels:
+  whatsapp:
+    enabled: true
+    account_sid_env: TWILIO_ACCOUNT_SID
+    auth_token_env: TWILIO_AUTH_TOKEN
+    from_number_env: TWILIO_WHATSAPP_FROM
+    validate_signature: true
+evals:
+  min_hit_at_k: 0.8
+  min_refusal_accuracy: 0.9
+  min_faithfulness: 0.85
+start_urls:
+- https://workhall.co/

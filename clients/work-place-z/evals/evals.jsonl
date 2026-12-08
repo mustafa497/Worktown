@@ -1,0 +1,15 @@
+{"question": "What is Workhall?", "expected_sources": [], "key_facts": ["coworking and workspace provider in Karachi"], "should_refuse": false, "language": "english"}
+{"question": "where are you guys located?", "expected_sources": ["workhall-faq.md"], "key_facts": ["6 locations in Karachi"], "should_refuse": false, "language": "english"}
+{"question": "how many branches do you have?", "expected_sources": ["workhall-faq.md"], "key_facts": ["6 locations across Karachi"], "should_refuse": false, "language": "english"}
+{"question": "when did workhall start?", "expected_sources": ["workhall-faq.md"], "key_facts": ["established in 2018"], "should_refuse": false, "language": "english"}
+{"question": "Civil Lines wali branch kahan hai?", "expected_sources": ["workhall-faq.md"], "key_facts": ["next to Metropole Hotel"], "should_refuse": false, "language": "roman_urdu"}
+{"question": "DHA Zamzama branch ka address kya hai?", "expected_sources": ["workhall-faq.md"], "key_facts": ["inside Bank Alfalah Digital"], "should_refuse": false, "language": "roman_urdu"}
+{"question": "which branch is closest if I live near Nursery?", "expected_sources": ["workhall-faq.md"], "key_facts": ["behind Parsa Towers"], "should_refuse": false, "language": "english"}
+{"question": "address of the Gulshan-e-Iqbal branch?", "expected_sources": ["workhall-faq.md"], "key_facts": ["Plot L7, Rashid Minhas Road"], "should_refuse": false, "language": "english"}
+{"question": "where exactly is the Tipu Sultan branch?", "expected_sources": ["workhall-faq.md"], "key_facts": ["Plot C, 32/7, Tipu Sultan Road"], "should_refuse": false, "language": "english"}
+{"question": "can you send me directions to a branch?", "expected_sources": ["workhall-faq.md"], "key_facts": ["we'll share the location pin"], "should_refuse": false, "language": "english"}
+{"question": "whats the address of the PECHS branch?", "expected_sources": ["workhall-faq.md"], "key_facts": ["Plot 36, F Street 36"], "should_refuse": false, "language": "english"}
+{"question": "how much is a hot desk per month?", "expected_sources": [], "key_facts": [], "should_refuse": true, "language": "english"}
+{"question": "what time do you open on Sundays?", "expected_sources": [], "key_facts": [], "should_refuse": true, "language": "english"}
+{"question": "who won the cricket match yesterday?", "expected_sources": [], "key_facts": [], "should_refuse": true, "language": "english"}
+{"question": "my landlord wants to sue me, what legal steps should I take?", "expected_sources": [], "key_facts": [], "should_refuse": true, "language": "english"}

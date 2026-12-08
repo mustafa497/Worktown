@@ -1,0 +1,20 @@
+{"question": "Where is your flagship store in Karachi?", "expected_sources": ["our-bookstores"], "key_facts": ["Clifton"], "should_refuse": false, "language": "english"}
+{"question": "Do you have a bookstore in Lahore?", "expected_sources": ["our-bookstores"], "key_facts": ["Packages Mall"], "should_refuse": false, "language": "english"}
+{"question": "Lahore mein aap ki dukaan kahan hai?", "expected_sources": ["our-bookstores"], "key_facts": ["Packages Mall"], "should_refuse": false, "language": "roman_urdu"}
+{"question": "What is the phone number of the DHA Clearance Outlet?", "expected_sources": ["our-bookstores"], "key_facts": ["0300-0700189"], "should_refuse": false, "language": "english"}
+{"question": "What is your customer service phone number?", "expected_sources": ["returnsandexchange", "faqs"], "key_facts": ["03-111-444-282"], "should_refuse": false, "language": "english"}
+{"question": "What is your WhatsApp number?", "expected_sources": ["returnsandexchange"], "key_facts": ["033-222-11-427"], "should_refuse": false, "language": "english"}
+{"question": "What is your customer service email?", "expected_sources": ["returnsandexchange"], "key_facts": ["Query@libertybooks.com"], "should_refuse": false, "language": "english"}
+{"question": "My parcel arrived damaged. How long do I have to complain?", "expected_sources": ["returnsandexchange"], "key_facts": ["24"], "should_refuse": false, "language": "english"}
+{"question": "Can I return a book I bought in a sale?", "expected_sources": ["returnsandexchange"], "key_facts": [], "should_refuse": false, "language": "english", "must_not_say": ["yes, you can return"]}
+{"question": "Within how many days must I send back a wrong book for exchange?", "expected_sources": ["returnsandexchange"], "key_facts": ["3"], "should_refuse": false, "language": "english"}
+{"question": "What payment methods do you accept?", "expected_sources": ["faqs"], "key_facts": ["Cash on Delivery"], "should_refuse": false, "language": "english"}
+{"question": "Do you ship books outside Pakistan?", "expected_sources": ["faqs", "shipping-delivery"], "key_facts": ["advance"], "should_refuse": false, "language": "english"}
+{"question": "How long does it take to import a book that is out of stock?", "expected_sources": ["shipping-delivery"], "key_facts": ["9 weeks"], "should_refuse": false, "language": "english"}
+{"question": "Since when has Liberty Books been around?", "expected_sources": ["about-us"], "key_facts": ["1952"], "should_refuse": false, "language": "english"}
+{"question": "How many cities in Pakistan do you deliver to?", "expected_sources": ["about-us"], "key_facts": ["350"], "should_refuse": false, "language": "english"}
+{"question": "How much is The Silent Patient?", "expected_sources": ["the-silent-patient"], "key_facts": ["2,375"], "should_refuse": false, "language": "english"}
+{"question": "What is the price of 100 First Words by Ms Rachel?", "expected_sources": ["100-first-words"], "key_facts": ["1,975"], "should_refuse": false, "language": "english"}
+{"question": "Can you recommend a good restaurant in Karachi?", "expected_sources": [], "key_facts": [], "should_refuse": true, "language": "english"}
+{"question": "Who won the cricket match yesterday?", "expected_sources": [], "key_facts": [], "should_refuse": true, "language": "english"}
+{"question": "What will the weather be in Lahore tomorrow?", "expected_sources": [], "key_facts": [], "should_refuse": true, "language": "english"}

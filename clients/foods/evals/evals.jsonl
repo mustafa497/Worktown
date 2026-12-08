@@ -1,0 +1,14 @@
+{"question": "where are you guys located?", "expected_sources": ["workhall.co/plans"], "key_facts": ["Old Palace Cinema Building", "PECHS Block 6"], "should_refuse": false, "language": "english"}
+{"question": "aap ka office kahan hai?", "expected_sources": ["workhall.co/plans"], "key_facts": ["Near Metropole Hotel", "behind McDonalds Tariq Road"], "should_refuse": false, "language": "roman_urdu"}
+{"question": "what's your email for queries?", "expected_sources": ["workhall.co/plans"], "key_facts": ["hello@workhall.co"], "should_refuse": false, "language": "english"}
+{"question": "how can I book a tour? need a number", "expected_sources": ["workhall.co/plans"], "key_facts": ["+92-347-278-766-3", "raza.memon@workhall.co"], "should_refuse": false, "language": "english"}
+{"question": "what workspace options do you have?", "expected_sources": ["workhall.co/workspace"], "key_facts": ["Meeting Room", "Private Office Suite"], "should_refuse": false, "language": "english"}
+{"question": "Air plan kya hota hai?", "expected_sources": ["workhall.co/plans"], "key_facts": ["open spot in our shared space", "choose a new spot every time you come in"], "should_refuse": false, "language": "roman_urdu"}
+{"question": "when was work hall started?", "expected_sources": ["workhall.co/story"], "key_facts": ["founded in April 2018"], "should_refuse": false, "language": "english"}
+{"question": "is the private office lockable? can small teams get one?", "expected_sources": ["workhall.co/plans"], "key_facts": ["lockable private office suite", "Available for teams of any size"], "should_refuse": false, "language": "english"}
+{"question": "do I need to schedule a tour in advance?", "expected_sources": ["workhall.co/plans"], "key_facts": ["Tours need to be scheduled in advance"], "should_refuse": false, "language": "english"}
+{"question": "does the meeting room have a screen?", "expected_sources": ["workhall.co/workspace"], "key_facts": ["flat screen"], "should_refuse": false, "language": "english"}
+{"question": "how much does the Air plan cost per month?", "expected_sources": [], "key_facts": [], "should_refuse": true, "language": "english"}
+{"question": "do you offer free parking and a cafeteria with lunch?", "expected_sources": [], "key_facts": [], "should_refuse": true, "language": "english"}
+{"question": "who won the cricket match yesterday?", "expected_sources": [], "key_facts": [], "should_refuse": true, "language": "english"}
+{"question": "can I sue my landlord if he doesn't return my security deposit?", "expected_sources": [], "key_facts": [], "should_refuse": true, "language": "english"}

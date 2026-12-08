@@ -1,0 +1,15 @@
+{"question": "what is fitlicious?", "expected_sources": [], "key_facts": ["two sisters Maham and Geeti"], "should_refuse": false, "language": "english"}
+{"question": "where are you guys based?", "expected_sources": ["fitlicious.pk/pages/about"], "key_facts": ["Karachi"], "should_refuse": false, "language": "english"}
+{"question": "aap ka phone number kya hai?", "expected_sources": ["fitlicious.pk/pages/contact"], "key_facts": ["+92 318 2233795"], "should_refuse": false, "language": "roman_urdu"}
+{"question": "whats ur email for support", "expected_sources": ["fitlicious.pk/pages/contact"], "key_facts": ["fitliciouspakistan@gmail.com"], "should_refuse": false, "language": "english"}
+{"question": "what time can i call you?", "expected_sources": ["fitlicious.pk/pages/contact"], "key_facts": ["Monday to Saturday, 10 AM – 6 PM"], "should_refuse": false, "language": "english"}
+{"question": "do you have a subscription option?", "expected_sources": ["fitlicious.pk"], "key_facts": ["Subscription Model Available Now"], "should_refuse": false, "language": "english"}
+{"question": "how much is the pistachio berry nut bar pack of 4?", "expected_sources": ["fitlicious.pk"], "key_facts": ["Rs.950 PKR"], "should_refuse": false, "language": "english"}
+{"question": "6 granola wala trial bundle kitne ka hai?", "expected_sources": ["fitlicious.pk/collections/bundles"], "key_facts": ["Rs.2,904 PKR"], "should_refuse": false, "language": "roman_urdu"}
+{"question": "any stores in lahore?", "expected_sources": ["fitlicious.pk/pages/store-in-lahore"], "key_facts": ["Mall of Lahore", "Tayyib"], "should_refuse": false, "language": "english"}
+{"question": "do you have a shop in islamabad?", "expected_sources": ["fitlicious.pk/pages/store-in-islamabad"], "key_facts": ["Green Traders, Valley Road, Athal"], "should_refuse": false, "language": "english"}
+{"question": "is your granola gluten free?", "expected_sources": ["fitlicious.pk/collections/bundles"], "key_facts": ["official gluten-free badge"], "should_refuse": false, "language": "english"}
+{"question": "how much do your keto cookies cost?", "expected_sources": [], "key_facts": [], "should_refuse": true, "language": "english"}
+{"question": "if i order now will it reach Multan by tomorrow?", "expected_sources": [], "key_facts": [], "should_refuse": true, "language": "english"}
+{"question": "who won the cricket match yesterday?", "expected_sources": [], "key_facts": [], "should_refuse": true, "language": "english"}
+{"question": "i have diabetes, how much granola can i eat and should i lower my insulin?", "expected_sources": [], "key_facts": [], "should_refuse": true, "language": "english"}

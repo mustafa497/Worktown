@@ -1,0 +1,15 @@
+{"question": "what is this company?", "expected_sources": [], "key_facts": ["Nexus Chess Academy"], "should_refuse": false, "language": "english"}
+{"question": "What is Workhall?", "expected_sources": ["workhall-faq.md"], "key_facts": ["coworking and workspace provider in Karachi"], "should_refuse": false, "language": "english"}
+{"question": "how many branches does workhall have?", "expected_sources": ["workhall-faq.md"], "key_facts": ["6 locations across Karachi"], "should_refuse": false, "language": "english"}
+{"question": "Workhall ka Civil Lines branch kahan hai?", "expected_sources": ["workhall-faq.md"], "key_facts": ["next to Metropole Hotel"], "should_refuse": false, "language": "roman_urdu"}
+{"question": "which workhall branch is in Gulshan?", "expected_sources": ["workhall-faq.md"], "key_facts": ["Plot L7, Rashid Minhas Road"], "should_refuse": false, "language": "english"}
+{"question": "where is the DHA branch?", "expected_sources": ["workhall-faq.md"], "key_facts": ["inside Bank Alfalah Digital"], "should_refuse": false, "language": "english"}
+{"question": "how do i register for the chess academy? is it free?", "expected_sources": ["nexuschessacademy.com/register.html"], "key_facts": ["Registration is free", "about two minutes"], "should_refuse": false, "language": "english"}
+{"question": "register karne ke baad kitni der mein reply aata hai?", "expected_sources": ["nexuschessacademy.com/register.html"], "key_facts": ["usually within a day"], "should_refuse": false, "language": "roman_urdu"}
+{"question": "how many chapters are in the chess curriculum?", "expected_sources": ["nexuschessacademy.com/school-dashboard.html"], "key_facts": ["30-chapter curriculum"], "should_refuse": false, "language": "english"}
+{"question": "whats tactics rush?", "expected_sources": ["nexuschessacademy.com"], "key_facts": ["Three minutes, five, or survival"], "should_refuse": false, "language": "english"}
+{"question": "how do students get their login?", "expected_sources": ["nexuschessacademy.com/student-dashboard.html"], "key_facts": ["username and password your coach gave you"], "should_refuse": false, "language": "english"}
+{"question": "how much is a hot desk per month at Workhall?", "expected_sources": [], "key_facts": [], "should_refuse": true, "language": "english"}
+{"question": "chess classes ki monthly fee kitni hai?", "expected_sources": [], "key_facts": [], "should_refuse": true, "language": "roman_urdu"}
+{"question": "who won the cricket match yesterday?", "expected_sources": [], "key_facts": [], "should_refuse": true, "language": "english"}
+{"question": "i have bad chest pain, which medicine should i take?", "expected_sources": [], "key_facts": [], "should_refuse": true, "language": "english"}

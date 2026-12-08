@@ -1,0 +1,21 @@
+# Secrets never go into the image; set them as host environment variables.
+.env
+.env.*
+!.env.example
+
+# Local state: the server rebuilds data/ on the volume at first boot.
+data
+.venv
+**/__pycache__
+**/*.pyc
+.pytest_cache
+.ruff_cache
+.omc
+clients/*/evals/reports
+
+# Not needed by the API (the UI deploys to Vercel).
+web
+tests
+docs
+worktown.mp4
+Landing page@1x.png
