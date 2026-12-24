@@ -8,6 +8,7 @@ import copy
 import os
 import re
 from pathlib import Path
+from typing import Literal
 
 import yaml
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -110,13 +111,32 @@ class Retrieval(BaseModel):
 
 
 class Cag(BaseModel):
-    """CAG + RAG: the documents people ask about most are pinned whole into the
-    (prompt-cached) system prompt; RAG searches everything else."""
+    """Progressive disclosure over four shelves (docs/PROGRESSIVE-DISCLOSURE.md):
+    core documents and a library catalog ride in the prompt-cached system prompt; search hits
+    and documents the model asks to open ride in the user turn.
+
+    mode "full": the whole corpus is the core shelf (small businesses: the model reads
+    everything, cached). mode "tiered": pinned docs are the core shelf, every other document is
+    one catalog line, RAG finds passages and the model may open a listed document (large
+    businesses: no lost-in-the-middle over 100k tokens). "auto" picks by corpus size."""
     enabled: bool = True
-    # Glob patterns over doc paths (e.g. "faq*.md") or scraped page URLs ("*/faq*").
+    mode: Literal["auto", "full", "tiered"] = "auto"
+    # auto -> full when the whole corpus fits under this many tokens.
+    full_max_tokens: int = 30000
+    # Glob patterns over doc paths (e.g. "faq*.md") or scraped page URLs ("*/faq*"). Tiered mode.
     pinned: list[str] = Field(default_factory=lambda: ["faq*"])
-    # Hard cap on cached text. Pins over the cap are dropped (in pin order) with a warning.
+    # Hard cap on pinned (core shelf) text in tiered mode. Pins over the cap are dropped
+    # (in pin order) with a warning; they stay in the catalog and in search.
     max_tokens: int = 12000
+    # Tiered mode: one line per uncached document (id, title, headings), at most this big.
+    catalog_max_tokens: int = 2500
+    # Tiered mode: the model may ask for listed documents; one extra model call when it does.
+    open_documents: bool = True
+    open_max_tokens: int = 6000  # opened text per turn; a long document sends its best paragraphs
+    # Prompt-cache lifetime. WhatsApp customers often reply more than 5 minutes apart: with
+    # "5m" most turns would re-write the cache (1.25x input price) instead of reading it (0.1x).
+    # "1h" writes cost 2x but are rare.
+    cache_ttl: Literal["5m", "1h"] = "1h"
 
 
 MODEL_ALIASES = {
@@ -141,6 +161,29 @@ class Models(BaseModel):
         return MODEL_ALIASES.get(s.lower(), s) or "claude-sonnet-5-5"
 
 
+class Profile(BaseModel):
+    """What the owner told us at onboarding (onboarding.py). Labels, not logic: the defaults
+    they implied were already written into the other sections when the client was created."""
+    industry: str = ""  # an onboarding.INDUSTRIES id
+    company_size: str = ""
+    country: str = ""
+    monthly_messages: str = ""
+    # Message types for this industry; the labels a decision model would sort messages into.
+    intents: list[str] = Field(default_factory=list)
+
+
+class DeciderSettings(BaseModel):
+    """A decision model (typed answers, no prose) beside Claude: harness/decider.py.
+    Off by default; "typesafe" needs `uv sync --extra jev` and the key in .env."""
+    provider: Literal["off", "typesafe"] = "off"
+    model: str = "jev-latest"  # or a pinned version such as "jev-1.13.0"
+    # Credentials are env-var NAMES, never values.
+    api_key_env: str = "TYPESAFE_API_KEY"
+    # Seconds for the whole call, retries included. A decision slower than the step it
+    # replaces is not worth waiting for: callers keep the rule-based path on DecisionError.
+    timeout_s: float = 3.0
+
+
 class Budget(BaseModel):
     daily_usd: float = 5.0
     per_user_messages_per_minute: int = 8
@@ -155,8 +198,18 @@ class TwilioWhatsApp(BaseModel):
     validate_signature: bool = True
 
 
+class BaileysWhatsApp(BaseModel):
+    """WhatsApp through the Baileys bridge (bridge/). Its session id is the client_id."""
+    enabled: bool = False
+    # Only these numbers get replies ("0300...", "+92 300...", "92300..."). Empty = everyone.
+    allow_from: list[str] = Field(default_factory=list)
+    # When the owner types in a chat from the linked phone, the bot stays quiet there this long.
+    owner_pause_minutes: int = 30
+
+
 class Channels(BaseModel):
     whatsapp: TwilioWhatsApp = Field(default_factory=TwilioWhatsApp)
+    baileys: BaileysWhatsApp = Field(default_factory=BaileysWhatsApp)
 
 
 class Evals(BaseModel):
@@ -186,6 +239,7 @@ class LiveSource(JsonSource):
 class ClientConfig(BaseModel):
     client_id: str
     identity: Identity
+    profile: Profile = Field(default_factory=Profile)
     languages: list[str] = Field(default_factory=lambda: ["english", "urdu", "roman_urdu"])
     force_language: str | None = None
     system_prompt_extra: str = ""
@@ -195,12 +249,16 @@ class ClientConfig(BaseModel):
     retrieval: Retrieval = Field(default_factory=Retrieval)
     cag: Cag = Field(default_factory=Cag)
     models: Models = Field(default_factory=Models)
+    decider: DeciderSettings = Field(default_factory=DeciderSettings)
     budget: Budget = Field(default_factory=Budget)
     channels: Channels = Field(default_factory=Channels)
     evals: Evals = Field(default_factory=Evals)
     start_urls: list[str] = Field(default_factory=list)
     json_sources: list[JsonSource] = Field(default_factory=list)
     live_sources: list[LiveSource] = Field(default_factory=list)
+    # How PDFs are read: "layout" (Docling: headings, tables as one sentence per row) or
+    # "plain" (pypdf text). Unset: layout when the `layout` extra is installed, else plain.
+    pdf_parser: Literal["layout", "plain"] | None = None
 
     @field_validator("client_id")
     @classmethod

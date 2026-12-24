@@ -86,8 +86,23 @@ def blocked_topic(text: str, never_answer: list[str]) -> str | None:
     return None
 
 
-_NUM = re.compile(r"(?<![\w.])(\d[\d,]*(?:\.\d+)?)")
+# A number starts at any digit that does not continue another number: not after a digit, and
+# not after a digit plus "." or "," (so "1.25" never yields "25" and "2,375" never "375").
+# Letters before it are fine, so a price glued to its currency is read whole: "Rs.2,375.75"
+# (a reply copying a Shopify price) was read as "375.75" and a correct price handed off, and
+# "Rs9,999" / "PKR12,500" / "Rs9999" (invented) must be caught, not skipped.
+_NUM = re.compile(r"(?<!\d)(?<!\d[.,])(\d[\d,]*(?:\.\d+)?)")
 _ANY_NUM = re.compile(r"(\d[\d,]*(?:\.\d+)?)")
+
+
+def _num_key(n: str) -> str:
+    """A number as compared by the grounding check: no thousands commas, no trailing decimal
+    zeros. "Rs.1,916.00" on a liberty-books page and "Rs.1,916" in the reply are the same
+    price; compared as text, a correct answer about Quran editions was handed off."""
+    s = n.replace(",", "").rstrip(".")
+    if "." in s:
+        s = s.rstrip("0").rstrip(".")
+    return s
 
 
 def ungrounded_numbers(answer: str, context: str) -> list[str]:
@@ -99,13 +114,13 @@ def ungrounded_numbers(answer: str, context: str) -> list[str]:
     # Numbers in the sources count wherever they appear, even glued to letters: a source with
     # "Plot No. E-44 & E45" grounds a reply that says "plots 44 and 45" (raffan-jiuce golden set,
     # where that reply was wrongly handed off).
-    ctx_nums = {n.replace(",", "").rstrip(".") for n in _ANY_NUM.findall(context)}
+    ctx_nums = {_num_key(n) for n in _ANY_NUM.findall(context)}
     bad = []
     for n in _NUM.findall(answer):
         clean = n.replace(",", "").rstrip(".")
         if len(clean.replace(".", "")) < 2:
             continue
-        if clean not in ctx_nums:
+        if _num_key(n) not in ctx_nums:
             bad.append(n)
     return bad
 

@@ -24,6 +24,14 @@ dependencies = [
 [project.scripts]
 wt = "worktown.cli:app"
 
+[project.optional-dependencies]
+layout = [
+    "docling>=2.157.0",
+]
+jev = [
+    "typesafe-sdk>=0.7.6,<0.8",
+]
+
 [dependency-groups]
 dev = ["pytest>=8", "pytest-asyncio>=0.23"]
 

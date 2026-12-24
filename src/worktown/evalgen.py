@@ -75,7 +75,8 @@ def load_docs(cfg: ClientConfig) -> list[tuple[str, str]]:
     docs = []
     for p in _doc_files(cfg.docs_dir):
         try:
-            d = load_path(p, cfg.docs_dir)
+            # parse_pdf=False: runs in the API process; uses the layout text the last Build saved
+            d = load_path(p, cfg.docs_dir, pdf_parser=cfg.pdf_parser, parse_pdf=False)
         except (UnreadableDocument, OSError, ValueError):
             continue
         if d.text.strip():

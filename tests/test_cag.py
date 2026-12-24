@@ -1,4 +1,8 @@
-"""CAG + RAG: pinned docs in the cached prompt, RAG for the rest."""
+"""CAG + RAG: pinned docs in the cached prompt, RAG for the rest.
+
+Most tests here describe tiered mode (pins + catalog + RAG). The demo corpus is ~900 tokens,
+so "auto" would put all of it in the cache (full mode); those tests set mode="tiered".
+Full mode and the shelves are covered in test_shelves.py."""
 from worktown.cag import load_cached_knowledge, suggest_pins
 from worktown.harness.harness import run_turn
 from worktown.harness.llm import FakeLLM
@@ -7,6 +11,7 @@ from worktown.ingest.pipeline import run_ingest
 
 
 def test_pinned_docs_are_cached_in_priority_order(demo):
+    demo.cag.mode = "tiered"
     ck = load_cached_knowledge(demo)
     assert ck.sources == ["faq.md", "membership-and-pricing.md"]
     assert "JazzCash" in ck.text and "18,000" in ck.text
@@ -22,6 +27,7 @@ def test_system_prompt_is_stable_for_caching(demo):
 
 def test_token_cap_drops_lowest_priority_with_warning(demo):
     faq_tokens = len((demo.docs_dir / "faq.md").read_text(encoding="utf-8")) // 4
+    demo.cag.mode = "tiered"
     demo.cag.max_tokens = faq_tokens + 60  # fits faq.md (+ wrapper tag) but not pricing too
     ck = load_cached_knowledge(demo)
     assert ck.sources == ["faq.md"]
@@ -36,6 +42,7 @@ def test_cag_disabled_means_pure_rag(demo, store, embedder):
 
 
 def test_cached_answer_route_and_trace(demo, store, embedder):
+    demo.cag.mode = "tiered"
     r = run_turn(demo, "Can I pay with JazzCash?", store=store, embedder=embedder, llm=FakeLLM())
     assert r.outcome == "answered", (r.outcome, r.reason)
     assert "JazzCash" in r.reply
@@ -53,6 +60,7 @@ def test_rag_still_answers_unpinned_docs(demo, store, embedder):
 
 
 def test_build_reports_cag(demo, store, embedder):
+    demo.cag.mode = "tiered"
     events = list(run_ingest(demo, store=store, embedder=embedder))
     cag = next(e for e in events if e["stage"] == "cag")
     assert cag["sources"] == ["faq.md", "membership-and-pricing.md"] and cag["tokens"] > 0
@@ -89,6 +97,7 @@ def test_suggest_pins_from_traces(demo, store, embedder):
 
 
 def test_key_pages_are_auto_pinned_when_patterns_match_nothing(demo):
+    demo.cag.mode = "tiered"
     demo.cag.pinned = ["no-such-file*"]
     ck = load_cached_knowledge(demo)
     assert ck.sources, "with nothing matching, key pages (faq, timings...) must be pinned"
@@ -99,6 +108,7 @@ def test_auto_pin_takes_what_the_company_offers_not_its_legal_terms(workspace):
     from worktown.config import new_client
 
     cfg = new_client("offers", "Offers Co")
+    cfg.cag.mode = "tiered"
     web = cfg.docs_dir / "web"
     web.mkdir(parents=True)
     (web / "services-1.md").write_text(

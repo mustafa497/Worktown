@@ -125,7 +125,8 @@ def iter_evals(cfg: ClientConfig, store: SqliteStore | None = None, llm=None, em
     hits_at_k, rr, refusal_ok, facts, judged, lat, cost = [], [], [], [], [], [], 0.0
     judge_cost, forbidden = 0.0, 0
     failures: list[dict] = []
-    cached_text = load_cached_knowledge(cfg).text if judge else ""
+    ck = load_cached_knowledge(cfg)
+    cached_text = ck.text if judge else ""
     for i, c in enumerate(cases, 1):
         q = c["question"]
         exp = c.get("expected_sources") or []
@@ -177,7 +178,9 @@ def iter_evals(cfg: ClientConfig, store: SqliteStore | None = None, llm=None, em
         if judge and not refused and res.reply.strip():
             hits = hits if hits is not None else retrieve(
                 cfg, q, store=store, embedder=embedder, named_query=business_query(q, cfg.identity.company_name))
-            knowledge = "\n\n".join([_profile(cfg), cached_text, *(h.chunk.text for h in hits)])
+            # Documents the bot opened this turn (shelf 4) are evidence too.
+            opened = [d.text for d in ck.library.values() if d.source in res.opened]
+            knowledge = "\n\n".join([_profile(cfg), cached_text, *(h.chunk.text for h in hits), *opened])
             try:
                 j = judge.judge(question=q, reply=res.reply, knowledge=knowledge)
             except Exception as e:  # fail closed: an unjudged answer is not a faithful one

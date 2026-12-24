@@ -6,6 +6,8 @@ harness → WhatsApp (Twilio). Architecture: `docs/ADR-001-architecture.md`. Add
 Problems found and how they were fixed, with measurements: `docs/ENGINE-FIXES.md`.
 Why the harness exists, each step of a turn, and how it was improved: `docs/HARNESS.md`.
 Research vs current practice, latency measurements, next steps: `docs/IMPROVEMENT-RESEARCH.md`.
+What the model sees and when (shelves, full vs tiered mode, opening documents):
+`docs/PROGRESSIVE-DISCLOSURE.md`.
 
 ## Rules
 - **A new company is config + documents, never code.** Everything client-specific lives in
@@ -29,7 +31,11 @@ cd web && npm run dev              # builder UI :3000
 ## Map
 - `src/worktown/harness/harness.py`: one turn (order: limits → greeting → human/topic → retrieval
   + confidence floor → CAG + RAG prompt → Haiku, escalating to Sonnet → grounding check → reply/handoff)
-- `src/worktown/cag.py`: pinned docs (CAG) + pin suggestions from traces
+- `src/worktown/harness/decider.py`: `Decider` interface (typed decisions, no prose) with
+  TypeSafe Jev (`typesafe-sdk`, extra `jev`) and an offline `FakeDecider`; off by default
+  (`decider.provider`), not yet called by the harness
+- `src/worktown/cag.py`: progressive disclosure: full mode (small corpus, all cached) or tiered
+  (pins + catalog + RAG + model-requested `open_documents`); pin suggestions from traces
 - `src/worktown/store.py`: SQLite (FTS5 + vectors + traces + sessions), behind the `VectorStore` protocol
 - `src/worktown/channels/twilio_whatsapp.py`: webhook signature check, dedupe, reply in background
 - `web/`: Next.js builder (stages 01-04, SSE-driven build animation)

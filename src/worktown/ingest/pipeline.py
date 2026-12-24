@@ -15,7 +15,7 @@ from ..config import ClientConfig
 from ..embed import get_embedder
 from ..store import SqliteStore, get_store
 from .chunker import CHUNKER_VERSION, chunk_document
-from .loaders import SUPPORTED, UnreadableDocument, load_path
+from .loaders import SUPPORTED, UnreadableDocument, load_path, release_layout_model
 
 Event = dict
 
@@ -77,9 +77,45 @@ def run_ingest(cfg: ClientConfig, store: SqliteStore | None = None, embedder=Non
     warnings: list[str] = []
     known_chunks = {s["source"]: s["chunks"] for s in store.sources(tenant)}
     seen_doc_hashes: dict[str, str] = {}
+    try:
+        yield from _index_files(cfg, store, embedder, files, present, warnings, known_chunks,
+                                seen_doc_hashes)
+    finally:  # also when the Build stream is closed early
+        release_layout_model()  # the layout model (~1.2 GB) must not stay in the API process
+
+    # Remove sources whose files were deleted.
+    for s in store.sources(tenant):
+        if s["source"] not in present:
+            store.delete_source(tenant, s["source"])
+            yield {"stage": "remove", "source": s["source"]}
+
+    # CAG: which documents ride in the cached prompt (the rest are RAG-only).
+    from ..cag import load_cached_knowledge
+
+    cached = load_cached_knowledge(cfg)
+    warnings.extend(cached.warnings)
+    yield {"stage": "cag", "sources": cached.sources, "tokens": cached.tokens,
+           "dropped": cached.dropped, "cap": cfg.cag.max_tokens, "enabled": cfg.cag.enabled,
+           # Progressive disclosure: "full" (whole corpus cached) or "tiered" (pins + catalog + RAG).
+           "mode": cached.mode, "corpus_tokens": cached.corpus_tokens,
+           "catalog": [{"id": d.id, "source": d.source, "title": d.title} for d in cached.library.values()]}
+
+    sample = store.sample_chunks(tenant, limit=400)
+    pts = project_2d(np.vstack([s["vector"] for s in sample])) if sample else np.zeros((0, 2))
+    points = [{"id": s["id"], "source": s["source"], "heading": s["heading"],
+               "cached": s["source"] in cached.sources,
+               "x": round(float(p[0]), 4), "y": round(float(p[1]), 4)} for s, p in zip(sample, pts)]
+    yield {"stage": "done", "stats": store.stats(tenant), "points": points, "warnings": warnings}
+
+
+def _index_files(cfg: ClientConfig, store: SqliteStore, embedder, files: list[Path],
+                 present: set[str], warnings: list[str], known_chunks: dict[str, int],
+                 seen_doc_hashes: dict[str, str]) -> Iterator[Event]:
+    """Load, chunk, embed and index each file; fills `present` and `warnings`."""
+    tenant = cfg.client_id
     for path in files:
         try:
-            doc = load_path(path, cfg.docs_dir)
+            doc = load_path(path, cfg.docs_dir, pdf_parser=cfg.pdf_parser)
         except UnreadableDocument as e:
             warnings.append(str(e))
             yield {"stage": "error", "source": path.name, "reason": str(e)}
@@ -92,6 +128,7 @@ def run_ingest(cfg: ClientConfig, store: SqliteStore | None = None, embedder=Non
             continue
         seen_doc_hashes[doc_hash] = doc.source
         present.add(doc.source)
+        warnings.extend(doc.warnings)  # e.g. layout PDF parser fell back to plain text
         yield {"stage": "load", "source": doc.source, "kind": doc.kind, "chars": len(doc.text),
                "title": doc.title}
 
@@ -123,24 +160,3 @@ def run_ingest(cfg: ClientConfig, store: SqliteStore | None = None, embedder=Non
         added = store.upsert(tenant, chunks, vectors)
         store.record_source(tenant, doc.source, doc.kind, index_key, len(chunks))
         yield {"stage": "index", "source": doc.source, "added": added}
-
-    # Remove sources whose files were deleted.
-    for s in store.sources(tenant):
-        if s["source"] not in present:
-            store.delete_source(tenant, s["source"])
-            yield {"stage": "remove", "source": s["source"]}
-
-    # CAG: which documents ride in the cached prompt (the rest are RAG-only).
-    from ..cag import load_cached_knowledge
-
-    cached = load_cached_knowledge(cfg)
-    warnings.extend(cached.warnings)
-    yield {"stage": "cag", "sources": cached.sources, "tokens": cached.tokens,
-           "dropped": cached.dropped, "cap": cfg.cag.max_tokens, "enabled": cfg.cag.enabled}
-
-    sample = store.sample_chunks(tenant, limit=400)
-    pts = project_2d(np.vstack([s["vector"] for s in sample])) if sample else np.zeros((0, 2))
-    points = [{"id": s["id"], "source": s["source"], "heading": s["heading"],
-               "cached": s["source"] in cached.sources,
-               "x": round(float(p[0]), 4), "y": round(float(p[1]), 4)} for s, p in zip(sample, pts)]
-    yield {"stage": "done", "stats": store.stats(tenant), "points": points, "warnings": warnings}

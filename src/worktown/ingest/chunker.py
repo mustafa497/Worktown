@@ -12,7 +12,7 @@ from ..interfaces import Chunk, Document
 _HEADING = re.compile(r"^(#{1,4})\s+(.*)$")
 
 # Bump when chunking output changes, so `wt ingest` re-chunks docs whose text did not change.
-CHUNKER_VERSION = 5
+CHUNKER_VERSION = 6
 # On scraped pages, a section shorter than this is joined to its neighbour (see _merge_small).
 # Kept low on purpose: real topic sections (one branch, one plan) are ~90-200 chars and must
 # stay separate chunks, or a merged chunk's similarity drops under the confidence floor.

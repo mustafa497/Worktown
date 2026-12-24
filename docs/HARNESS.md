@@ -73,10 +73,16 @@ reply (+ trace)
     shared with pinned documents).
   - A successful live-data fetch (showtimes, upcoming events) is evidence by itself.
 
-### 4. Context: CAG + RAG (`prompts.py`, `cag.py`)
-- **Pinned documents** (about, FAQ, contact, policies, services) sit in the **system prompt**,
-  which stays identical for every message of a client. That lets Anthropic's prompt cache bill
-  them at 10% of the normal input price.
+### 4. Context: progressive disclosure (`prompts.py`, `cag.py`)
+Full write-up: [PROGRESSIVE-DISCLOSURE.md](PROGRESSIVE-DISCLOSURE.md).
+- **Small businesses (full mode, corpus ≤ 30k tokens):** every document sits in the **system
+  prompt**, which stays identical for every message of a client, so Anthropic's prompt cache
+  bills it at 10% of the normal input price (cache lifetime 1 hour). The top 3 search hits are
+  repeated beside the question as focus passages.
+- **Large businesses (tiered mode):** the pinned documents (about, FAQ, contact, policies,
+  services) and a **catalog** (one line per other document) sit in the system prompt. If the
+  search hits don't answer the question but a catalog document does, the model asks for it
+  (`open_documents`) and gets one more call with that document.
 - **Search hits** go in the user turn, inside `<sources>`, numbered. Hits the reranker found
   unrelated are left out (they made the model refuse answerable questions).
 - **Live data** is fetched at question time and put first in `<sources>`. It never touches the system

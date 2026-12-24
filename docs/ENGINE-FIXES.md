@@ -206,6 +206,24 @@ that fails still falls back to the knowledge base.
 - **Judge context.** The eval judge is told the bot chats on WhatsApp, so "here on WhatsApp" is
   no longer flagged as invented.
 
+### 19. "Rs.1,916" handed off because the page says "Rs.1,916.00"
+- **Problem.** The number check compared numbers as text. liberty-books lists prices as
+  "Rs.1,916.00"; Sonnet wrote "Rs.1,916" and a correct answer about Quran editions was handed
+  off ("numbers not in sources: 1,916, 2,340, 2,250, 3,596, 7,596").
+- **Fix.** `guardrails._num_key` drops thousands commas and trailing decimal zeros on both sides,
+  so 1,916 = 1,916.00 and 2.5 = 2.50. A different value (1,916.50) is still blocked.
+- **Result.** The same question, rerun on Sonnet: answered with all five prices.
+
+### 20. Cache writes were not billed
+- **Problem.** `cost_usd` counted uncached input, cache reads and output, but not
+  `cache_creation_input_tokens`. Every cold turn was under-counted (a 7.5k-token system prompt:
+  $0.0326 real vs ~$0.002 recorded), so the daily budget and eval costs read low.
+- **Fix.** Writes are billed at 125% (5-minute cache) or 200% (1-hour cache) of the input price.
+  The cache lifetime is now `cag.cache_ttl`, default `1h` (see PROGRESSIVE-DISCLOSURE.md).
+  Reads were billed at 10% of input; Sonnet 5.5 and Opus 5.5 charge 5% ($0.10 and $0.20 per 1M),
+  so they are billed at that now. A turn sums the cost of every model call it made, even when a
+  later call fails, and traces record the tokens of all of them.
+
 ---
 
 ## Results

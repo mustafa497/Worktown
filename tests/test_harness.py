@@ -29,6 +29,27 @@ def test_ungrounded_numbers():
     assert g.ungrounded_numbers("It is Rs 15,000 a month.", ctx) == ["15,000"]
 
 
+def test_price_glued_to_currency_dot_is_read_whole():
+    # Liberty eval: the reply copied the page's "Rs.2,375.75" and was handed off as "375.75".
+    ctx = "Price Rs.2,375.75 (regular Rs.2,795.00)"
+    assert g.ungrounded_numbers("It is Rs.2,375.75 (regular Rs.2,795.00).", ctx) == []
+    assert g.ungrounded_numbers("It is Rs.3,000.00.", ctx) == ["3,000.00"]
+    assert g.ungrounded_numbers("Version 1.25 is out.", "Version 1.25") == []  # no "25"
+    # liberty-books Quran page lists "Rs.1,916.00"; the model wrote "Rs.1,916" and was handed off.
+    assert g.ungrounded_numbers("It is Rs.1,916.", "Price Rs.1,916.00 Rs.2,395.00") == []
+    assert g.ungrounded_numbers("It is Rs.2.5 lakh.", "Rs.2.50 lakh") == []
+    assert g.ungrounded_numbers("It is Rs.1,916.50.", "Price Rs.1,916.00") == ["1,916.50"]  # other value
+
+
+def test_invented_price_glued_to_its_currency_is_caught():
+    # Review of the fix above: a "," lookbehind let these through with nothing flagged.
+    ctx = "Fee Rs 5,000"
+    assert g.ungrounded_numbers("It costs Rs9,999.", ctx) == ["9,999"]
+    assert g.ungrounded_numbers("Only PKR12,500 a month.", ctx) == ["12,500"]
+    assert g.ungrounded_numbers("Just Rs9999.", ctx) == ["9999"]  # missed before any change
+    assert g.ungrounded_numbers("It is Rs5,000 a month.", ctx) == []  # grounded, glued or not
+
+
 def test_blocked_topic_and_handoff_words():
     assert g.blocked_topic("I want my refunds now", ["refunds"]) == "refunds"
     assert g.blocked_topic("Need legal advice", ["legal advice"]) == "legal advice"
@@ -38,6 +59,7 @@ def test_blocked_topic_and_handoff_words():
 
 
 def test_grounded_answer_passes(demo, store, embedder):
+    demo.cag.mode = "tiered"  # pins only: full mode repeats focus passages on purpose (test_shelves)
     llm = ScriptedLLM("The Hot Desk plan is Rs 18,000 per month.")
     r = run_turn(demo, "How much is a hot desk?", store=store, llm=llm, embedder=embedder)
     assert r.outcome == "answered" and not r.handoff
@@ -182,6 +204,9 @@ def test_reranker_decides_confidence_for_english(demo, store, embedder, monkeypa
         def scores(self, q, texts):
             return [0.0001] * len(texts)
     monkeypatch.setattr(rr, "get_reranker", lambda: Off())
+    # Isolate the reranker rule: with CAG on, the DHA branch page is in the model's view (full
+    # mode) and shared words rightly let the model try (test_shelves covers that).
+    demo.cag.enabled = False
     llm = ScriptedLLM("x")
     r = run_turn(demo, "What are the timings of the DHA branch?", store=store, llm=llm, embedder=embedder)
     assert r.outcome == "handoff_low_retrieval" and llm.calls == []

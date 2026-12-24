@@ -14,7 +14,7 @@ import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
-from ..cag import load_cached_knowledge
+from ..cag import load_cached_knowledge, open_documents
 from ..config import HANDOFF_DEFAULTS, ClientConfig
 
 # Confidence floor band: below the client's floor but within NEAR_MISS of it, the model still
@@ -35,6 +35,8 @@ RERANK_NONE = 0.001
 # one: a wrongly handed-off "where are you located?" costs far more than one model call that ends
 # in "not in our documents" (the model still refuses and the grounding check still applies).
 RERANK_ABOUT_US = 0.3
+# Full mode (whole corpus cached): this many search hits are repeated beside the question.
+FULL_MODE_FOCUS = 3
 
 from .live import live_block  # noqa: E402
 
@@ -55,12 +57,12 @@ def search_query(question: str, history: list[dict]) -> str:
         return f"{prev} {question}"
     return question
 from ..text import content_terms
-from ..interfaces import Hit
+from ..interfaces import Chunk, Hit
 from ..retrieval import business_query, retrieve
 from ..store import SqliteStore, get_store
 from . import guardrails as g
 from .llm import cost_usd, get_llm
-from .prompts import PROMPT_VERSION, format_sources, system_prompt, user_turn
+from .prompts import OPENED_HEADING, PROMPT_VERSION, format_sources, system_prompt, user_turn
 
 log = logging.getLogger("worktown.harness")
 _limiter = g.RateLimiter()
@@ -101,9 +103,12 @@ class TurnResult:
     cost_usd: float = 0.0
     trace_id: int | None = None
     reason: str = ""
-    route: str = ""  # "rag" | "cag" | "cag+rag"
+    route: str = ""  # "rag" | "cag" | "cag+rag", plus "+live", "+open"
     cached_sources: list[str] = field(default_factory=list)
     cache_read_tokens: int = 0
+    cache_write_tokens: int = 0
+    mode: str = ""  # progressive disclosure: "full" | "tiered" | "off" (see cag.py)
+    opened: list[str] = field(default_factory=list)  # shelf-4 documents the model asked to read
 
 
 def _handoff_text(cfg: ClientConfig, kind: str, language: str) -> str:
@@ -226,6 +231,9 @@ def run_turn(cfg: ClientConfig, question: str, *, user_ref: str = "local", chann
     # "i want a meeting" / "call me back" that the docs can't answer: a request for a person, so
     # the customer hears "Sure, I've passed your chat to our team", not "I'm not certain".
     meeting = g.wants_meeting(question)
+    # (Catalog lines count as words the model can see: cached.terms includes them, so a question
+    # naming a catalog document - "Do you sell Quran Kareem?" -> "[d10] Quran Kareem" - passes
+    # pinned_strong above even when search ranks other pages first; the model may then open it.)
     if not live and (not hits or not confident) and meeting:
         return finish(TurnResult(_handoff_text(cfg, "requested", lang_out), "handoff_requested", True, language,
                                  top_score=top, reason="asked for a meeting or call"))
@@ -233,12 +241,19 @@ def run_turn(cfg: ClientConfig, question: str, *, user_ref: str = "local", chann
         return finish(TurnResult(_handoff_text(cfg, "uncertain", lang_out), "handoff_low_retrieval", True, language,
                                  top_score=top, reason=f"top similarity {top:.2f}",
                                  route="cag+rag" if cached else "rag",
-                                 cached_sources=list(cached.sources)))
+                                 cached_sources=list(cached.sources), mode=cached.mode))
 
-    # 4. CAG + RAG: pinned docs ride in the cached system prompt; RAG supplies the rest.
-    #    Pinned chunks count for the confidence floor above, but are not repeated in <sources>.
+    # 4. Context, by shelf (cag.py): shelves 0-2 ride in the cached system prompt; shelf 3 (the
+    #    search hits) rides in the user turn.
     all_hits = hits
-    hits = [h for h in all_hits if h.chunk.source not in cached.sources]
+    if cached.mode == "full":
+        # Every document is already in <cached_knowledge>. The best hits are repeated beside the
+        # question as focus passages: a fact deep inside a long prompt is found less reliably
+        # than one next to the question. Few of them: they are uncached tokens on every turn.
+        hits = all_hits[:FULL_MODE_FOCUS]
+    else:
+        # Pinned chunks count for the confidence floor above, but are not repeated in <sources>.
+        hits = [h for h in all_hits if h.chunk.source not in cached.sources]
     # Chunks the reranker found unrelated are not sent: next to four product listings, the
     # liberty-books returns policy (pinned) was refused 4 times in 4 for "Can I return a book I
     # bought in a sale?"; without them it was answered every time. (English only, like the gate.)
@@ -253,44 +268,71 @@ def run_turn(cfg: ClientConfig, question: str, *, user_ref: str = "local", chann
     llm = llm or get_llm()
     multi_part = question.count("?") > 1 or len(question) > cfg.models.escalate_over_chars
     model = cfg.models.large if multi_part else cfg.models.small
-    sources = format_sources(hits)
-    if live:  # first, so the freshest facts lead; still inside <sources> = data, never instructions
-        sources = sources.replace("<sources>\n", "<sources>\n" + live + "\n", 1)
-    try:
+    ttl = cfg.cag.cache_ttl
+
+    # Every model call of this turn adds here: an error on a later call must not lose the cost of
+    # an earlier one (the daily budget reads these), and traces record all calls' tokens.
+    tally = {"usd": 0.0, "in": 0, "out": 0, "read": 0, "write": 0}
+
+    def ask(model: str, hits: list[Hit]):
+        sources = format_sources(hits, focus=cached.mode == "full" and bool(hits))
+        if live:  # first, so the freshest facts lead; still inside <sources> = data, never instructions
+            sources = sources.replace("<sources>\n", "<sources>\n" + live + "\n", 1)
         r = llm.answer(model=model, system=system, context=user_turn(
             sources, question, language, cfg.force_language), history=history,
-            question=question, language=lang_out)
+            question=question, language=lang_out, cache_ttl=ttl)
+        tally["usd"] += cost_usd(r.model or model, r.input_tokens, r.output_tokens, r.cache_read_tokens,
+                                 r.cache_write_tokens, ttl)
+        tally["in"] += r.input_tokens
+        tally["out"] += r.output_tokens
+        tally["read"] += r.cache_read_tokens
+        tally["write"] += r.cache_write_tokens
+        return r
+
+    opened: list[str] = []
+    try:
+        r = ask(model, hits)
+        # Shelf 4: the passages were not enough, but the model named catalog documents that
+        # cover the question. One more call with their text (same model, same cached prefix).
+        if (not r.answerable and r.open_documents and cached.library and cfg.cag.open_documents
+                and not r.refused):
+            docs = open_documents(cached, r.open_documents, query, cfg.cag.open_max_tokens)
+            if docs:
+                opened = [d.source for d, _ in docs]
+                extra = [Hit(chunk=Chunk(tenant_id=tenant, source=d.source, title=d.title,
+                                         heading=OPENED_HEADING, text=text, ordinal=0,
+                                         content_hash=f"open:{d.id}"), score=0.0)
+                         for d, text in docs]
+                hits = hits + extra
+                route += "+open"
+                r = ask(model, hits)
         # One escalation if the small model could not answer but retrieval was strong.
-        # (Skipped when both slots are the same model: asking it twice only doubles cost and wait.)
-        if (model == cfg.models.small and cfg.models.large != cfg.models.small and not r.answerable
-                and top >= cfg.handoff.min_retrieval_score + 0.15):
-            first_cost = cost_usd(r.model or model, r.input_tokens, r.output_tokens, r.cache_read_tokens)
+        # (Skipped when both slots are the same model: asking it twice only doubles cost and wait,
+        # and after an open: three calls for one message is too slow for chat.)
+        if (not opened and model == cfg.models.small and cfg.models.large != cfg.models.small
+                and not r.answerable and top >= cfg.handoff.min_retrieval_score + 0.15):
             model = cfg.models.large
-            r2 = llm.answer(model=model, system=system, context=user_turn(
-                sources, question, language, cfg.force_language), history=history,
-                question=question, language=lang_out)
-            r2_cost = cost_usd(r2.model or model, r2.input_tokens, r2.output_tokens, r2.cache_read_tokens)
-            r = r2
-            spent = first_cost + r2_cost
-        else:
-            spent = cost_usd(r.model or model, r.input_tokens, r.output_tokens, r.cache_read_tokens)
+            r = ask(model, hits)
     except Exception as e:  # network / API errors must never leave a customer hanging
         log.exception("llm call failed for %s", tenant)
         return finish(TurnResult(_handoff_text(cfg, "uncertain", lang_out), "error", True, language, top_score=top,
-                                 reason=type(e).__name__))
+                                 reason=type(e).__name__, mode=cached.mode, cost_usd=tally["usd"],
+                                 cache_read_tokens=tally["read"], cache_write_tokens=tally["write"],
+                                 opened=opened), tally["in"], tally["out"])
 
     res = TurnResult("", "answered", False, language, model=r.model or model, top_score=top,
-                     cost_usd=spent, route=route, cached_sources=list(cached.sources),
-                     cache_read_tokens=r.cache_read_tokens)
+                     cost_usd=tally["usd"], route=route, cached_sources=list(cached.sources),
+                     cache_read_tokens=tally["read"], cache_write_tokens=tally["write"],
+                     mode=cached.mode, opened=opened)
     res.sources = _source_view(hits, cached.sources, r.used_sources)
     if r.refused or not r.answerable or r.confidence < 0.5:
         if meeting and not r.refused:
             res.reply, res.outcome, res.handoff = _handoff_text(cfg, "requested", lang_out), "handoff_requested", True
             res.reason = "asked for a meeting or call"
-            return finish(res, r.input_tokens, r.output_tokens)
+            return finish(res, tally["in"], tally["out"])
         res.reply, res.outcome, res.handoff = _handoff_text(cfg, "uncertain", lang_out), "handoff_unanswerable", True
         res.reason = "refused" if r.refused else f"model confidence {r.confidence:.2f}"
-        return finish(res, r.input_tokens, r.output_tokens)
+        return finish(res, tally["in"], tally["out"])
 
     # 6. Post-check: no numbers that are not in the cached docs or sources (prices, fees, timings).
     grounding = cached.text + "\n" + "\n".join(h.chunk.text for h in hits) + "\n" + live
@@ -298,11 +340,11 @@ def run_turn(cfg: ClientConfig, question: str, *, user_ref: str = "local", chann
     if bad:
         res.reply, res.outcome, res.handoff = _handoff_text(cfg, "uncertain", lang_out), "handoff_ungrounded", True
         res.reason = f"numbers not in sources: {', '.join(bad[:5])}"
-        return finish(res, r.input_tokens, r.output_tokens)
+        return finish(res, tally["in"], tally["out"])
 
     reply = r.answer
     if cfg.cite_sources_in_reply:
         names = [s["source"] for s in res.sources if s.get("used")] or [s["source"] for s in res.sources[:1]]
         reply += "\n\nSource: " + ", ".join(sorted({re.sub(r"^https?://", "", n) for n in names})[:2])
     res.reply = reply
-    return finish(res, r.input_tokens, r.output_tokens)
+    return finish(res, tally["in"], tally["out"])

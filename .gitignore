@@ -8,4 +8,5 @@ clients/*/evals/reports/
 node_modules/
 web/.next/
 web/node_modules/
+bridge/auth_sessions/
 .omc/

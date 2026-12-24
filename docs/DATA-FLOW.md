@@ -117,7 +117,7 @@ flowchart TD
     EMBED --> UPS["store.upsert<br/>chunks row + vector BLOB<br/>trigger fills chunks_fts"]
     UPS --> REC["store.record_source<br/>index key, chunk count"]
     RUN --> GONE["files deleted from docs/<br/>event: remove, chunks dropped"]
-    RUN --> PIN["cag.load_cached_knowledge<br/>pinned globs, token cap; if none match,<br/>auto-pin about/faq/contact, services/programs/<br/>admissions/pricing, store/policy pages, home page<br/>event: cag"]
+    RUN --> PIN["cag.load_cached_knowledge (shelves 1-2)<br/>mode auto: corpus ≤ full_max_tokens → full (every doc cached,<br/>most-asked first), else tiered: pinned globs, token cap; if none match,<br/>auto-pin about/faq/contact, services/programs/<br/>admissions/pricing, store/policy pages, home page;<br/>other docs → catalog lines (id, title, headings)<br/>event: cag (mode, corpus_tokens, catalog)"]
     RUN --> DONE["event: done<br/>stats + 2-D map points (project_2d)"]
 ```
 
@@ -160,7 +160,7 @@ sequenceDiagram
     H->>DB: spend_since(today) vs budget.daily_usd
     H->>G: is_greeting (incl. "how are you"; thanks → "you're welcome") / wants_human / blocked_topic
     Note over H: any match → fixed reply or handoff, no model call
-    H->>K: load_cached_knowledge (pinned docs, cached by mtime)
+    H->>K: load_cached_knowledge (shelf 1 core docs + shelf 2 catalog, mode full/tiered,<br/>cached by mtime; see PROGRESSIVE-DISCLOSURE.md)
     H->>DB: history (last 8 messages, 6 h window)
     Note over H: search_query: a follow-up ("who wrote it?", "uska price?")<br/>is searched together with the previous question
     Note over H: business_query: a question about the business ("where are you located?",<br/>"aap kya karte ho", "what is this?") also gets a named query ("... (Acme)")
@@ -174,14 +174,19 @@ sequenceDiagram
         H->>H: live.live_block: fetch JSON API now (cache 5 min,<br/>stale copy if down; an empty list says "nothing is listed") → &lt;source n="live"&gt;
     end
     Note over H: Confidence (no live data): English + reranker on → relevance ≥ 0.02 answers,<br/>< 0.001 hands off, in between the similarity rule decides; a question about the<br/>business (named query) needs relevance ≥ 0.3 (the name is in every chunk).<br/>Similarity rule (other languages): top ≥ floor, or within 0.15 of it (min 0.20),<br/>or a meaningful word shared with pinned docs. Otherwise handoff_low_retrieval, no model call.
-    H->>H: drop pinned-doc chunks from hits (already in cache), and (English)<br/>chunks the reranker scored < 0.001: unrelated text next to the right page made the model refuse
-    H->>L: system = rules + &lt;cached_knowledge&gt; (prompt-cached, byte-stable)<br/>user = &lt;sources&gt; (live data first) + question
-    L-->>H: GroundedAnswer {answerable, answer, used_sources, confidence}
-    opt small model could not answer but retrieval was strong
+    Note over H: the word-overlap rules count every word the model can see: shelf 1 and the<br/>catalog lines, so "Do you sell Quran Kareem?" reaches the model (which may open<br/>"[d10] Quran Kareem") even when search ranks other pages first
+    H->>H: full mode: keep the top 3 hits as focus passages (repeated beside the question);<br/>tiered: drop pinned-doc chunks (already in cache). Both: (English) drop chunks the<br/>reranker scored < 0.001: unrelated text next to the right page made the model refuse
+    H->>L: system = rules + &lt;library&gt; + &lt;cached_knowledge&gt; (one cache breakpoint, ttl 1h, byte-stable)<br/>user = &lt;sources&gt; (live data first) + question
+    L-->>H: GroundedAnswer {answerable, answer, used_sources, confidence, open_documents}
+    opt not answerable and open_documents names catalog ids (shelf 4)
+        H->>K: open_documents: ≤ 2 docs, ≤ open_max_tokens (long doc → best paragraphs)
+        H->>L: same system prompt (cache read), sources + &lt;source opened="true"&gt;
+    end
+    opt small model could not answer, retrieval was strong, nothing was opened
         H->>L: same prompt on the large model (one escalation)
     end
     Note over H: refused / not answerable / confidence < 0.5 → handoff_unanswerable
-    H->>G: ungrounded_numbers(answer, cached docs + sources + live data)
+    H->>G: ungrounded_numbers(answer, cached docs + sources + opened docs + live data)
     Note over H: a price or time not in the docs → handoff_ungrounded
     H->>DB: finish(): messages (user + assistant), traces row
     H-->>C: TurnResult {reply, outcome, route, sources, cost, latency}

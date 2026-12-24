@@ -18,7 +18,9 @@ from fastapi.responses import Response, StreamingResponse  # noqa: E402
 from pydantic import BaseModel  # noqa: E402
 
 from .. import config as C  # noqa: E402
+from .. import onboarding  # noqa: E402
 from ..cag import load_cached_knowledge, suggest_pins  # noqa: E402
+from ..channels import baileys_bridge  # noqa: E402
 from ..channels import twilio_whatsapp as wa  # noqa: E402
 from ..evals import run_evals, save_report  # noqa: E402
 from ..harness.harness import run_turn  # noqa: E402
@@ -32,6 +34,7 @@ log = logging.getLogger("worktown.api")
 MAX_UPLOAD = 25 * 1024 * 1024
 
 app = FastAPI(title="Worktown", version="0.1.0")
+app.include_router(baileys_bridge.router)  # WhatsApp via the Baileys bridge (bridge/)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[o.strip() for o in os.environ.get("WORKTOWN_CORS", "http://localhost:3000").split(",")],
@@ -98,6 +101,17 @@ class NewClient(BaseModel):
     bot_name: str = "Assistant"
     tone: str = "warm, concise, professional"
     description: str = ""
+    # Onboarding (onboarding.py); all optional, so the short form still works.
+    industry: str = ""
+    company_size: str = ""
+    country: str = ""
+    monthly_messages: str = ""
+    answers: dict[str, str] = {}
+
+
+@app.get("/api/onboarding", dependencies=[Depends(admin)])
+def onboarding_options() -> dict:
+    return onboarding.options()
 
 
 @app.get("/api/clients", dependencies=[Depends(admin)])
@@ -126,6 +140,12 @@ def create_client(body: NewClient) -> dict:
         raise HTTPException(409, str(e)) from e
     except ValueError as e:
         raise HTTPException(422, str(e)) from e
+    if body.industry or body.answers or body.country or body.monthly_messages or body.company_size:
+        onboarding.apply_intake(cfg, onboarding.Intake(
+            industry=body.industry or "other", company_size=body.company_size, country=body.country,
+            monthly_messages=body.monthly_messages,
+            answers={k: v for k, v in body.answers.items() if isinstance(v, str)}))
+        C.save_client(cfg)
     return {"client_id": cfg.client_id}
 
 
@@ -137,7 +157,7 @@ def get_client(client_id: str) -> dict:
             "sources": store.sources(client_id), "whatsapp": _whatsapp_status(cfg)}
 
 
-EDITABLE = {"identity", "languages", "force_language", "system_prompt_extra", "cite_sources_in_reply",
+EDITABLE = {"identity", "profile", "languages", "force_language", "system_prompt_extra", "cite_sources_in_reply",
             "topics", "handoff", "retrieval", "cag", "models", "budget", "channels", "evals",
             "start_urls"}
 
@@ -258,6 +278,9 @@ def cag_status(client_id: str) -> dict:
     cfg = _cfg(client_id)
     ck = load_cached_knowledge(cfg)
     return {"enabled": cfg.cag.enabled, "pinned": cfg.cag.pinned, "cap": cfg.cag.max_tokens,
+            "mode": ck.mode, "corpus_tokens": ck.corpus_tokens, "full_max_tokens": cfg.cag.full_max_tokens,
+            "catalog": [{"id": d.id, "source": d.source, "title": d.title, "tokens": d.tokens}
+                        for d in ck.library.values()],
             "cached_sources": ck.sources, "tokens": ck.tokens, "dropped": ck.dropped,
             "warnings": ck.warnings, "suggestions": suggest_pins(get_store(), client_id)}
 
