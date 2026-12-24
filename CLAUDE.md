@@ -36,6 +36,10 @@ cd web && npm run dev              # builder UI :3000
   (`decider.provider`), not yet called by the harness
 - `src/worktown/cag.py`: progressive disclosure: full mode (small corpus, all cached) or tiered
   (pins + catalog + RAG + model-requested `open_documents`); pin suggestions from traces
+- `src/worktown/ingest/chunker.py`: one chunker per document type (faq, table, list, text),
+  detected by shape or forced in `client.yaml` `doc_types`
+- `src/worktown/review.py`: chunk review (flags, test search, overrides in `chunk_overrides.yaml`,
+  applied to search and to the cached prompt)
 - `src/worktown/store.py`: SQLite (FTS5 + vectors + traces + sessions), behind the `VectorStore` protocol
 - `src/worktown/channels/twilio_whatsapp.py`: webhook signature check, dedupe, reply in background
 - `web/`: Next.js builder (stages 01-04, SSE-driven build animation)

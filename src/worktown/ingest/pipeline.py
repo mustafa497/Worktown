@@ -13,8 +13,9 @@ import numpy as np
 
 from ..config import ClientConfig
 from ..embed import get_embedder
+from ..review import apply_overrides, load_overrides, overrides_key
 from ..store import SqliteStore, get_store
-from .chunker import CHUNKER_VERSION, chunk_document
+from .chunker import CHUNKER_VERSION, chunk_document, doc_type
 from .loaders import SUPPORTED, UnreadableDocument, load_path, release_layout_model
 
 Event = dict
@@ -113,6 +114,7 @@ def _index_files(cfg: ClientConfig, store: SqliteStore, embedder, files: list[Pa
                  seen_doc_hashes: dict[str, str]) -> Iterator[Event]:
     """Load, chunk, embed and index each file; fills `present` and `warnings`."""
     tenant = cfg.client_id
+    overrides = load_overrides(cfg)  # reviewer edits and exclusions, by chunk hash
     for path in files:
         try:
             doc = load_path(path, cfg.docs_dir, pdf_parser=cfg.pdf_parser)
@@ -135,7 +137,10 @@ def _index_files(cfg: ClientConfig, store: SqliteStore, embedder, files: list[Pa
         # The skip key covers everything that shapes the index, not just the text: changing
         # chunk_size/overlap in client.yaml, the chunker, or the embedding model re-indexes the
         # doc (mixing vectors from two models would make search return noise or crash).
-        index_key = hashlib.sha256(f"{CHUNKER_VERSION}\x00{cfg.retrieval.chunk_size}\x00"
+        # Its type and the reviewer's overrides for it count too.
+        kind = doc_type(doc, cfg.doc_types)
+        index_key = hashlib.sha256(f"{CHUNKER_VERSION}\x00{kind}\x00{overrides_key(overrides, doc.source)}"
+                                   f"\x00{cfg.retrieval.chunk_size}\x00"
                                    f"{cfg.retrieval.chunk_overlap}\x00{embedder.name}\x00{embedder.dim}"
                                    f"\x00{cfg.identity.company_name}\x00{doc.text}".encode()).hexdigest()
         if store.source_hash(tenant, doc.source) == index_key:
@@ -144,8 +149,14 @@ def _index_files(cfg: ClientConfig, store: SqliteStore, embedder, files: list[Pa
             continue
 
         chunks = chunk_document(doc, tenant, cfg.retrieval.chunk_size, cfg.retrieval.chunk_overlap,
-                                company=cfg.identity.company_name)
-        yield {"stage": "chunk", "source": doc.source, "chunks": len(chunks),
+                                company=cfg.identity.company_name, kind=kind)
+        chunks, applied = apply_overrides(chunks, overrides)
+        if applied:
+            yield {"stage": "overrides", "source": doc.source, "applied": len(applied)}
+        lost = sum(1 for h, o in overrides.items() if o.get("source") == doc.source and h not in applied)
+        if lost:  # the document changed under them: a fix written for old text is not applied
+            warnings.append(f"{doc.source}: {lost} chunk override(s) no longer match its text; review them again")
+        yield {"stage": "chunk", "source": doc.source, "chunks": len(chunks), "doc_type": kind,
                "samples": [c.text[:160] for c in chunks[:3]]}
 
         vecs = []

@@ -259,6 +259,9 @@ class ClientConfig(BaseModel):
     # How PDFs are read: "layout" (Docling: headings, tables as one sentence per row) or
     # "plain" (pypdf text). Unset: layout when the `layout` extra is installed, else plain.
     pdf_parser: Literal["layout", "plain"] | None = None
+    # Force how some documents are chunked, by glob over the doc path, file name or page URL:
+    # {"*price-list*": "table"}. Documents not listed are detected by shape (chunker.doc_type).
+    doc_types: dict[str, Literal["faq", "table", "list", "text"]] = Field(default_factory=dict)
 
     @field_validator("client_id")
     @classmethod

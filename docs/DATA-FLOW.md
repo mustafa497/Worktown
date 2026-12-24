@@ -109,15 +109,17 @@ flowchart TD
     LOAD -->|"unreadable, e.g. scanned PDF"| ERR["event: error"]
     LOAD --> DUP{"same text as<br/>another doc?"}
     DUP -->|yes| SKIPD["event: skip (duplicate)"]
-    DUP -->|no| HASH{"hash(text + chunker version<br/>+ size + overlap + embedder<br/>+ company name) ==<br/>store.source_hash?"}
+    DUP -->|no| TYPE["chunker.doc_type<br/>client.yaml doc_types globs, else shape:<br/>faq / table / list / text"]
+    TYPE --> HASH{"hash(text + chunker version<br/>+ doc type + overrides + size + overlap + embedder<br/>+ company name) ==<br/>store.source_hash?"}
     HASH -->|"unchanged"| SKIPU["event: skip (unchanged)<br/>keeps existing chunks"]
     HASH -->|"new or changed"| DEL["store.delete_source<br/>old chunks out"]
-    DEL --> CHUNK["chunker.chunk_document<br/>heading-aware; first line = heading path<br/>(title > section > subsection; company named<br/>if the title lacks it); a heading with no text is<br/>a parent (in its children's path) or an item<br/>listed under its own parent;<br/>web pages: sections under 60 chars merged<br/>within their topic; 900 chars, 150 overlap"]
-    CHUNK --> EMBED["embedder.embed<br/>model reads 128 tokens: long chunks embedded<br/>as ~320-char windows (heading line in each),<br/>averaged; normalised float32"]
+    DEL --> CHUNK["chunker.chunk_document<br/>heading-aware; first line = heading path<br/>(title > section > subsection; company named<br/>if the title lacks it); a heading with no text is<br/>a parent (in its children's path) or an item<br/>listed under its own parent;<br/>web pages: sections under 60 chars merged<br/>within their topic; 900 chars, 150 overlap<br/>faq: one question + answer; list: one item;<br/>table: rows (max 5 short rows of one table)"]
+    CHUNK --> OVR["review.apply_overrides<br/>chunk_overrides.yaml by content hash:<br/>exclude a chunk or replace its body"]
+    OVR --> EMBED["embedder.embed<br/>model reads 128 tokens: long chunks embedded<br/>as ~320-char windows (heading line in each),<br/>averaged; normalised float32"]
     EMBED --> UPS["store.upsert<br/>chunks row + vector BLOB<br/>trigger fills chunks_fts"]
     UPS --> REC["store.record_source<br/>index key, chunk count"]
     RUN --> GONE["files deleted from docs/<br/>event: remove, chunks dropped"]
-    RUN --> PIN["cag.load_cached_knowledge (shelves 1-2)<br/>mode auto: corpus ≤ full_max_tokens → full (every doc cached,<br/>most-asked first), else tiered: pinned globs, token cap; if none match,<br/>auto-pin about/faq/contact, services/programs/<br/>admissions/pricing, store/policy pages, home page;<br/>other docs → catalog lines (id, title, headings)<br/>event: cag (mode, corpus_tokens, catalog)"]
+    RUN --> PIN["cag.load_cached_knowledge (shelves 1-2)<br/>documents with overrides: review.reviewed_text<br/>mode auto: corpus ≤ full_max_tokens → full (every doc cached,<br/>most-asked first), else tiered: pinned globs, token cap; if none match,<br/>auto-pin about/faq/contact, services/programs/<br/>admissions/pricing, store/policy pages, home page;<br/>other docs → catalog lines (id, title, headings)<br/>event: cag (mode, corpus_tokens, catalog)"]
     RUN --> DONE["event: done<br/>stats + 2-D map points (project_2d)"]
 ```
 
@@ -128,7 +130,8 @@ SSE events, in order, drive the build animation (`web/components/BuildAnimation.
 | `start` | file count | documents lane appears |
 | `model` | embedder name, dimension | model badge |
 | `load` / `error` / `skip` | source, kind, chars or reason (and chunk count for unchanged) | doc card turns active, red or grey |
-| `chunk` | chunk count per source | chunk tiles split off |
+| `overrides` | reviewer overrides applied to a source | (not animated yet) |
+| `chunk` | chunk count and doc type per source | chunk tiles split off |
 | `embed` | progress `done / total` | embedded bar fills |
 | `index` | chunks added | tiles drop into the index |
 | `remove` | deleted source | card leaves |
@@ -269,7 +272,7 @@ flowchart LR
 | `clients/<id>/docs/` | uploaded files; `docs/web/` scraped pages | `/files`, `scraper.crawl` | `run_ingest`, `load_cached_knowledge` | folder |
 | `clients/<id>/evals/` | `evals.jsonl` test questions, `reports/` | person, `save_report` | `run_evals` | folder |
 | `chunks` (+ `chunks_fts`) | chunk text, heading, source, ordinal, hash, float32 vector BLOB | `store.upsert` | `keyword_search`, `vector_search`, `sample_chunks` | `tenant_id` |
-| `sources` | one row per document: kind, index key (hash of text + chunker version + size/overlap + embedding model + company name), chunk count | `record_source` | incremental ingest, UI file list | `tenant_id` |
+| `sources` | one row per document: kind, index key (hash of text + chunker version + doc type + overrides + size/overlap + embedding model + company name), chunk count | `record_source` | incremental ingest, UI file list | `tenant_id` |
 | `traces` | question, answer, outcome, language, model, prompt version, top score, chunks JSON, latency, tokens, cost | `run_turn.finish` | traces table, `spend_since`, `suggest_pins` | `tenant_id` |
 | `messages` | conversation turns per `user_ref` | `run_turn.finish` | `history` (6 h, last 8) | `tenant_id` |
 | `seen_events` | Twilio MessageSids already handled | `first_time_seen` | webhook dedupe | global (Twilio ids are unique) |
