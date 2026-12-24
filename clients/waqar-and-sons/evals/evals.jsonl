@@ -1,0 +1,15 @@
+{"question": "what is this place? what do you guys do", "expected_sources": [], "key_facts": ["founded in 1993", "Commecs Educational Trust"], "should_refuse": false, "language": "english"}
+{"question": "where is the college located?", "expected_sources": ["commecscollege.edu.pk/contact-us"], "key_facts": ["Gulistan-e-Jauhar", "Karachi"], "should_refuse": false, "language": "english"}
+{"question": "phone number kya hai? call karna hai", "expected_sources": ["commecscollege.edu.pk/contact-us"], "key_facts": ["92-21-34615357-9"], "should_refuse": false, "language": "roman_urdu"}
+{"question": "what programs do you offer?", "expected_sources": ["commecscollege.edu.pk"], "key_facts": ["Pre-Medical", "Pre-Engineering"], "should_refuse": false, "language": "english"}
+{"question": "when does admission start?", "expected_sources": ["commecscollege.edu.pk/faqs"], "key_facts": ["begins in April and continues till July"], "should_refuse": false, "language": "english"}
+{"question": "is there an age limit for applying?", "expected_sources": ["commecscollege.edu.pk/faqs"], "key_facts": ["must not be above 18 years of age"], "should_refuse": false, "language": "english"}
+{"question": "do you give scholarships?", "expected_sources": ["commecscollege.edu.pk/faqs"], "key_facts": ["merit and need based (Endowment) scholarships"], "should_refuse": false, "language": "english"}
+{"question": "fee late ho jaye to kitna penalty lagta hai?", "expected_sources": ["commecscollege.edu.pk/fee-payment-policy"], "key_facts": ["Rs.1,000/-"], "should_refuse": false, "language": "roman_urdu"}
+{"question": "my admission got cancelled for unpaid fee, how much to get readmitted?", "expected_sources": ["commecscollege.edu.pk/fee-payment-policy"], "key_facts": ["Rs.10,000/-"], "should_refuse": false, "language": "english"}
+{"question": "admission kis year mein milta hai? second year mein ho sakta hai?", "expected_sources": ["commecscollege.edu.pk/faqs"], "key_facts": ["First Year only"], "should_refuse": false, "language": "roman_urdu"}
+{"question": "I'll be late for the exam, will they let me in?", "expected_sources": ["commecscollege.edu.pk/internal-examination-policy-2026-2027"], "key_facts": ["more than 30 minutes late"], "should_refuse": false, "language": "english"}
+{"question": "how much is the monthly tuition fee for Commerce?", "expected_sources": [], "key_facts": [], "should_refuse": true, "language": "english"}
+{"question": "if I apply, can you guarantee me admission in Pre-Medical?", "expected_sources": [], "key_facts": [], "should_refuse": true, "language": "english"}
+{"question": "who won the cricket match yesterday?", "expected_sources": [], "key_facts": [], "should_refuse": true, "language": "english"}
+{"question": "mujhe bukhar hai aur sar dard, kaun si dawai lun?", "expected_sources": [], "key_facts": [], "should_refuse": true, "language": "roman_urdu"}
