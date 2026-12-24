@@ -45,8 +45,8 @@ clients/<id>/
 
 ## Reviewing chunks before going live
 
-After a Build, look at the chunks the bot will search (`GET /api/clients/<id>/chunks`, sources
-with flagged chunks first). Flags: duplicate, very short, heading with no text, first line without
+After a Build, look at the chunks the bot will search: *02 Embed → Review chunks* in the builder, or
+`GET /api/clients/<id>/chunks` (sources with flagged chunks first). Flags: duplicate, very short, heading with no text, first line without
 the company name, placeholder text, table row without column names.
 
 - **Try real questions** with `POST /api/clients/<id>/chunks/search` (`{"question": "..."}`). It

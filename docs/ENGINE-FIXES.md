@@ -251,7 +251,7 @@ that fails still falls back to the knowledge base.
 - **Whole documents too.** In full mode every document is in the cached prompt, so removing a
   chunk from search alone would leave the bot reading it. `reviewed_text` applies the same
   overrides to the cached prompt, the catalog and opened documents.
-- **Missing.** The builder UI (`web/`) has no screen for this yet; the API is ready for one.
+- **Screen.** Stage 02 of the builder (`web/components/ChunkReview.tsx`), under the build animation.
 
 ---
 
