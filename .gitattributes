@@ -1,0 +1,2 @@
+# Keep Windows line-ending conversion from corrupting PDFs on checkout.
+*.pdf binary
