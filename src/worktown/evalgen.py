@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field
 from .config import ClientConfig
 from .harness.llm import cost_usd
 from .ingest.loaders import UnreadableDocument, load_path
+from .review import load_overrides, reviewed_text
 from .ingest.pipeline import _doc_files
 
 GEN_MODEL = "claude-sonnet-5-5"
@@ -73,14 +74,16 @@ def load_docs(cfg: ClientConfig) -> list[tuple[str, str]]:
     """(source, text) of every readable document, most useful first: the pages a customer's first
     questions hit (about, contact, services, FAQ) lead, so they survive the size cap."""
     docs = []
+    overrides = load_overrides(cfg)
     for p in _doc_files(cfg.docs_dir):
         try:
             # parse_pdf=False: runs in the API process; uses the layout text the last Build saved
             d = load_path(p, cfg.docs_dir, pdf_parser=cfg.pdf_parser, parse_pdf=False)
         except (UnreadableDocument, OSError, ValueError):
             continue
-        if d.text.strip():
-            docs.append((d.source, f"{d.title}\n{d.text}".strip()))
+        text = reviewed_text(cfg, d, overrides)  # no questions about text a reviewer excluded
+        if text.strip():
+            docs.append((d.source, f"{d.title}\n{text}".strip()))
     first = ("about", "contact", "faq", "service", "program", "course", "pricing", "home", "location")
     docs.sort(key=lambda d: next((i for i, k in enumerate(first) if k in d[0].lower()), len(first)))
     return docs

@@ -224,6 +224,35 @@ that fails still falls back to the knowledge base.
   so they are billed at that now. A turn sums the cost of every model call it made, even when a
   later call fails, and traces record the tokens of all of them.
 
+### 21. One chunker for every kind of document
+- **Problem.** A short FAQ answer on a web page was merged into its neighbour, a long one
+  repeated part of itself across chunks, and a price list was packed like prose, a dozen rows to
+  a chunk.
+- **Fix.** Each document has a type. A client's `doc_types` globs win; otherwise its shape decides:
+  at least 3 question headings making up half of all headings is `faq`; 60% table rows (or a CSV)
+  is `table`; 70% of sections made of "- Field: value" lines is `list`; anything else is `text`,
+  chunked as before.
+  - `faq`: one question and answer per chunk. A long answer is split, and every part starts with
+    the question.
+  - `table`: short rows (up to 120 chars) in groups of at most 5, never across two tables or two
+    sub-headings; a longer row is its own chunk.
+  - `list`: one item (coach, product, event) per chunk with all its fields.
+- **Result.** Over the 13 clients with documents, 154 documents stay `text` with identical chunks,
+  4 are `faq` and 4 are `list`. None of them is a table document yet.
+  Offline retrieval evals (hash embedder, no reranker) score the same before and after on the 5
+  affected clients and liberty-books.
+- **Limit.** Golden evals with the real embedder, reranker and model have not been rerun since.
+
+### 22. Bad chunks were found only when a customer got a wrong answer
+- **Problem.** "Students listed as coaches" was found by asking the bot.
+- **Fix.** `review.py` lists every chunk with likely problems flagged, runs a test search through
+  the harness's own gate (`answer_gate`, `select_passages`), and lets a person edit or exclude a
+  chunk. Fixes are stored by content hash in `chunk_overrides.yaml` and re-applied on every Build.
+- **Whole documents too.** In full mode every document is in the cached prompt, so removing a
+  chunk from search alone would leave the bot reading it. `reviewed_text` applies the same
+  overrides to the cached prompt, the catalog and opened documents.
+- **Screen.** Stage 02 of the builder (`web/components/ChunkReview.tsx`), under the build animation.
+
 ---
 
 ## Results
@@ -235,16 +264,16 @@ that fails still falls back to the knowledge base.
 | karpov-chess-club (16 cases, new) | 0.89 | 1.00 | 1.00 | 0.99 |
 
 The two retrieval misses ("WhatsApp number", "timings") are still answered correctly from pinned
-pages. 97 offline tests cover the fixes (`uv run pytest`).
+pages. The offline tests cover the fixes (`uv run pytest`).
 
 ## Known limits
 - **Grid layouts come out scrambled.** For example, Karpov's program timeline (months and rating
   ranges side by side) loses its order as text. Add such content as an uploaded document.
-- **PDF tables** are extracted as plain text, without table structure.
+- **PDF tables** keep their structure only when Docling is installed (`uv sync --extra layout`).
 - **The reranker is English-only.** Urdu and Roman Urdu use the similarity rule.
 - **Off-topic "you" questions** ("can you help with my homework?") cost one model call
   (~$0.0015) before the polite handoff.
 
 ## After deploying
-Chunks and vectors changed (chunker version 5, windowed embedder). Rebuild every client after a
+Chunks and vectors changed (chunker version 7: a chunker per document type). Rebuild every client after a
 deploy: click **Build**, run `wt ingest <id>`, or set `WORKTOWN_RESEED=1` once.

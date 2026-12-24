@@ -43,6 +43,28 @@ clients/<id>/
      those answers (see CAG below) before lowering `min_retrieval_score`.
 7. **Connect WhatsApp.** See below.
 
+## Reviewing chunks before going live
+
+After a Build, look at the chunks the bot will search: *02 Embed → Review chunks* in the builder, or
+`GET /api/clients/<id>/chunks` (sources with flagged chunks first). Flags: duplicate, very short, heading with no text, first line without
+the company name, placeholder text, table row without column names.
+
+- **Try real questions** with `POST /api/clients/<id>/chunks/search` (`{"question": "..."}`). It
+  shows the candidates, their scores, which go beside the question, and whether the bot would
+  answer or hand off. It makes no model call.
+- **Fix a bad chunk** with `PUT /api/clients/<id>/chunks/<hash>`:
+  `{"action": "exclude"}` or `{"action": "edit", "text": "..."}`. It applies at once, in search
+  and in the cached prompt, and is kept on every rebuild (`clients/<id>/chunk_overrides.yaml`).
+  If the answer has `repeated_in`, check that chunk too: it opens with the end of this one.
+- **When the document changes**, a fix whose chunk no longer exists is not applied. The Build
+  warns about it and the list marks it `stale`.
+- **If a document's type is detected wrongly**, force it in `client.yaml`:
+
+```yaml
+doc_types:
+  "*price-list*": table     # faq | table | list | text
+```
+
 ## CAG + RAG: what to pin
 
 The few documents customers ask about most (usually the FAQ and the price list) are

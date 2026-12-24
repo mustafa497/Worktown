@@ -36,6 +36,7 @@ from pathlib import Path
 
 from .config import ClientConfig
 from .ingest.loaders import SUPPORTED, UnreadableDocument, load_path, parse_cache_stamp
+from .review import load_overrides, overrides_path, reviewed_text
 from .store import SqliteStore
 from .text import content_terms
 
@@ -166,6 +167,17 @@ def _catalog(docs: list[LibraryDoc], max_tokens: int) -> tuple[str, list[Library
 _cache: dict[tuple, CachedKnowledge] = {}
 
 
+def _review_key(cfg: ClientConfig) -> tuple:
+    """Changes when a reviewer's override may change a document's text: the file itself, or a
+    setting that moves chunk boundaries (overrides match by chunk hash)."""
+    try:
+        s = overrides_path(cfg).stat()
+    except OSError:
+        return ()
+    return (s.st_mtime_ns, s.st_size, cfg.retrieval.chunk_size, cfg.retrieval.chunk_overlap,
+            cfg.identity.company_name, tuple(cfg.doc_types.items()))
+
+
 def load_cached_knowledge(cfg: ClientConfig) -> CachedKnowledge:
     """Shelves 1 and 2 for a client: byte-identical between turns until a document changes."""
     if not cfg.cag.enabled or not cfg.docs_dir.exists():
@@ -173,10 +185,11 @@ def load_cached_knowledge(cfg: ClientConfig) -> CachedKnowledge:
     files = sorted(p for p in cfg.docs_dir.rglob("*") if p.is_file() and p.suffix.lower() in SUPPORTED)
     # parse_cache_stamp: a Build that lays out a PDF makes the next turn reload its text.
     key = (cfg.client_id, cfg.cag.model_dump_json(), cfg.pdf_parser, parse_cache_stamp(),
-           tuple((str(p), p.stat().st_mtime_ns) for p in files))
+           _review_key(cfg), tuple((str(p), p.stat().st_mtime_ns) for p in files))
     if key in _cache:
         return _cache[key]
 
+    overrides = load_overrides(cfg)
     loaded: list[tuple[str, object]] = []
     for p in files:
         rel = p.relative_to(cfg.docs_dir).as_posix()
@@ -186,6 +199,9 @@ def load_cached_knowledge(cfg: ClientConfig) -> CachedKnowledge:
             doc = load_path(p, cfg.docs_dir, pdf_parser=cfg.pdf_parser, parse_pdf=False)
         except UnreadableDocument:
             continue
+        # A chunk a reviewer excluded or corrected must not reach the model through the cached
+        # prompt, the catalog or an opened document either.
+        doc.text = reviewed_text(cfg, doc, overrides)
         if doc.text.strip():
             loaded.append((rel, doc))
 
